@@ -249,6 +249,32 @@ async function bootstrap(request, env) {
   }, 201);
 }
 
+async function resumeTotpSetup(request, env) {
+  if (!originIsSame(request)) return json({ error: "Solicitud no válida" }, 403);
+  if (!env.ADMIN_BOOTSTRAP_TOKEN || !env.AUTH_ENCRYPTION_KEY) {
+    return json({ error: "Configuración inicial no disponible" }, 503);
+  }
+  const body = await readJson(request);
+  if (!body || typeof body.token !== "string") return json({ error: "Token requerido" }, 400);
+  if (!equalBytes(await sha256(body.token), await sha256(env.ADMIN_BOOTSTRAP_TOKEN))) {
+    return json({ error: "No autorizado" }, 401);
+  }
+  const user = await env.DB.prepare(
+    "SELECT id, totp_enabled_at FROM admin_users WHERE username = 'Leovidc98' COLLATE NOCASE LIMIT 1"
+  ).first();
+  if (!user || user.totp_enabled_at) return json({ error: "La cuenta ya tiene 2FA activado" }, 409);
+  const secret = base32Encode(randomBytes(20));
+  const encrypted = await encryptSecret(secret, env);
+  const expiry = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+  await env.DB.prepare(
+    "UPDATE admin_users SET totp_pending_secret_ciphertext = ?, totp_pending_expires_at = ?, updated_at = ? WHERE id = ? AND totp_enabled_at IS NULL"
+  ).bind(encrypted, expiry, nowIso(), user.id).run();
+  const label = encodeURIComponent("GuasoVolt:Leovidc98");
+  const issuer = encodeURIComponent("GuasoVolt");
+  const otpauth = `otpauth://totp/${label}?secret=${secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
+  return json({ ok: true, secret, otpauth_uri: otpauth, message: "Introduce esta clave en tu aplicación y confirma el código." });
+}
+
 async function confirmTotp(request, env) {
   if (!originIsSame(request)) return json({ error: "Solicitud no válida" }, 403);
   const body = await readJson(request);
@@ -399,13 +425,19 @@ async function logout(request, env) {
 
 export async function handleAuth(request, env, pathname) {
   if (request.method === "POST" && pathname === "/api/auth/bootstrap") return bootstrap(request, env);
+  if (request.method === "POST" && pathname === "/api/auth/resume-totp-setup") return resumeTotpSetup(request, env);
   if (request.method === "POST" && pathname === "/api/auth/confirm-totp") return confirmTotp(request, env);
   if (request.method === "POST" && pathname === "/api/auth/login") return login(request, env);
   if (request.method === "POST" && pathname === "/api/auth/logout") return logout(request, env);
 
   if (request.method === "GET" && pathname === "/api/auth/status") {
-    const row = await env.DB.prepare("SELECT COUNT(*) AS total FROM admin_users").first();
-    return json({ configured: Number(row?.total || 0) > 0 });
+    const row = await env.DB.prepare(
+      "SELECT COUNT(*) AS total, SUM(CASE WHEN totp_enabled_at IS NULL THEN 1 ELSE 0 END) AS pending FROM admin_users"
+    ).first();
+    return json({
+      configured: Number(row?.total || 0) > 0,
+      setup_pending: Number(row?.pending || 0) > 0
+    });
   }
   if (request.method === "POST" && pathname === "/api/auth/csrf") {
     if (!originIsSame(request)) return json({ error: "Solicitud no válida" }, 403);
