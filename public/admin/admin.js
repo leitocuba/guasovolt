@@ -139,11 +139,11 @@ function renderLogin() {
 }
 function renderCodeStep() {
   heading.textContent = "Verificación en dos pasos";
-  intro.textContent = "Abre tu aplicación autenticadora e introduce el código actual de seis dígitos.";
+  intro.textContent = "Introduce el código actual de seis dígitos de tu aplicación o uno de tus códigos de recuperación.";
   content.innerHTML = `
     <form id="code-form">
       <label for="login-code">Código de autenticación</label>
-      <input id="login-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus>
+      <input id="login-code" inputmode="text" maxlength="24" autocomplete="one-time-code" placeholder="123456 o XXXX-XXXX-XXXX-XXXX" required autofocus>
       <button type="submit">Verificar e ingresar</button>
       <button id="back-password" class="secondary" type="button">Volver</button>
     </form>`;
