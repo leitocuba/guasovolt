@@ -256,7 +256,8 @@ async function confirmTotp(request, env) {
     return json({ error: "Introduce el código de seis dígitos" }, 400);
   }
   const user = await env.DB.prepare(
-    `SELECT id, totp_pending_secret_ciphertext, totp_pending_expires_at, totp_enabled_at
+    `SELECT id, totp_pending_secret_ciphertext, totp_pending_expires_at, totp_enabled_at,
+            failed_login_attempts, locked_until
      FROM admin_users WHERE username = 'Leovidc98' COLLATE NOCASE LIMIT 1`
   ).first();
   if (!user || user.totp_enabled_at || !user.totp_pending_secret_ciphertext ||
@@ -288,22 +289,25 @@ async function confirmTotp(request, env) {
   const recoveryCodes = Array.from({ length: 10 }, () =>
     base32Encode(randomBytes(8)).match(/.{1,4}/g).join("-")
   );
-  const statements = [
-    env.DB.prepare(
-      `UPDATE admin_users
-       SET totp_secret_ciphertext = ?, totp_pending_secret_ciphertext = NULL,
-           totp_pending_expires_at = NULL, totp_enabled_at = ?, totp_last_used_step = ?,
-           failed_login_attempts = 0, locked_until = NULL, updated_at = ?
-       WHERE id = ? AND totp_enabled_at IS NULL`
-    ).bind(user.totp_pending_secret_ciphertext, nowIso(), step, nowIso(), user.id),
-    ...await Promise.all(recoveryCodes.map(async (code) => env.DB.prepare(
-      "INSERT INTO admin_recovery_codes (id, admin_user_id, code_hash, created_at) VALUES (?, ?, ?, ?)"
-    ).bind(crypto.randomUUID(), user.id, await hashToken(code), nowIso())))
-  ];
+  const activated = await env.DB.prepare(
+    `UPDATE admin_users
+     SET totp_secret_ciphertext = ?, totp_pending_secret_ciphertext = NULL,
+         totp_pending_expires_at = NULL, totp_enabled_at = ?, totp_last_used_step = ?,
+         failed_login_attempts = 0, locked_until = NULL, updated_at = ?
+     WHERE id = ? AND totp_enabled_at IS NULL`
+  ).bind(user.totp_pending_secret_ciphertext, nowIso(), step, nowIso(), user.id).run();
+  if (!activated.meta || activated.meta.changes !== 1) {
+    return json({ error: "La activación ya fue completada. Inicia sesión." }, 409);
+  }
   try {
-    await env.DB.batch(statements);
+    await env.DB.batch(await Promise.all(recoveryCodes.map(async (code) => env.DB.prepare(
+      "INSERT INTO admin_recovery_codes (id, admin_user_id, code_hash, created_at) VALUES (?, ?, ?, ?)"
+    ).bind(crypto.randomUUID(), user.id, await hashToken(code), nowIso()))));
   } catch {
-    return json({ error: "No se pudo completar la activación" }, 500);
+    // La cuenta permanece protegida por TOTP; no mostramos códigos que no se hayan guardado.
+    return json({ error: "2FA quedó activado, pero no se pudieron generar los códigos de recuperación. Solicita regenerarlos antes de usar el panel." }, 500);
+  }
+  return json({ error: "No se pudo completar la activación" }, 500);
   }
   return json({
     ok: true,
