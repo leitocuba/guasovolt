@@ -346,7 +346,7 @@ async function login(request, env) {
   const body = await readJson(request);
   if (!body || typeof body.username !== "string" ||
       typeof body.password !== "string" || typeof body.code !== "string" ||
-      !/^\d{6}$/.test(body.code)) {
+      body.code.length < 6 || body.code.length > 24) {
     return json({ error: "Usuario, contraseña y código de autenticación son obligatorios" }, 400);
   }
 
