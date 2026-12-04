@@ -313,7 +313,7 @@ async function confirmTotp(request, env) {
   }
 
   const recoveryCodes = Array.from({ length: 10 }, () =>
-    base32Encode(randomBytes(8)).match(/.{1,4}/g).join("-")
+    base32Encode(randomBytes(10)).match(/.{1,4}/g).join("-")
   );
   const activated = await env.DB.prepare(
     `UPDATE admin_users
@@ -328,7 +328,7 @@ async function confirmTotp(request, env) {
   try {
     await env.DB.batch(await Promise.all(recoveryCodes.map(async (code) => env.DB.prepare(
       "INSERT INTO admin_recovery_codes (id, admin_user_id, code_hash, created_at) VALUES (?, ?, ?, ?)"
-    ).bind(crypto.randomUUID(), user.id, await hashToken(code), nowIso()))));
+    ).bind(crypto.randomUUID(), user.id, await hashToken(code.replace(/-/g, "")), nowIso()))));
   } catch {
     // La cuenta permanece protegida por TOTP; no mostramos códigos que no se hayan guardado.
     return json({ error: "2FA quedó activado, pero no se pudieron generar los códigos de recuperación. Solicita regenerarlos antes de usar el panel." }, 500);
@@ -363,15 +363,26 @@ async function login(request, env) {
   let validPassword = false;
   try { validPassword = await verifyPassword(body.password, user.password_hash); } catch {}
   let validStep = null;
-  if (validPassword) {
+  let validRecovery = false;
+  if (validPassword && /^\\d{6}$/.test(body.code)) {
     try {
       const secret = await decryptSecret(user.totp_secret_ciphertext, env);
       validStep = await verifyTotp(secret, body.code);
     } catch {}
+  } else if (validPassword && typeof body.code === "string") {
+    const normalized = body.code.toUpperCase().replace(/[-\\s]/g, "");
+    if (/^[A-Z2-7]{16}$/.test(normalized)) {
+      const recoveryHash = await hashToken(normalized);
+      const consumed = await env.DB.prepare(
+        "UPDATE admin_recovery_codes SET used_at = ? WHERE admin_user_id = ? AND code_hash = ? AND used_at IS NULL"
+      ).bind(nowIso(), user.id, recoveryHash).run();
+      validRecovery = Boolean(consumed.meta && consumed.meta.changes === 1);
+    }
   }
-  if (!validPassword || validStep === null ||
-      (user.totp_last_used_step !== null && user.totp_last_used_step !== undefined &&
-       validStep <= user.totp_last_used_step)) {
+  const replayedTotp = validStep !== null &&
+    user.totp_last_used_step !== null && user.totp_last_used_step !== undefined &&
+    validStep <= user.totp_last_used_step;
+  if (!validPassword || (!validRecovery && (validStep === null || replayedTotp))) {
     const failures = Number(user.failed_login_attempts || 0) + 1;
     const lockedUntil = failures >= MAX_FAILURES
       ? new Date(Date.now() + LOCK_MINUTES * 60000).toISOString() : null;
@@ -387,13 +398,19 @@ async function login(request, env) {
   const created = Date.now();
   const expires = created + SESSION_HOURS * 60 * 60 * 1000;
   const sessionExpiry = new Date(expires).toISOString();
-  const stepUpdate = await env.DB.prepare(
-    `UPDATE admin_users
-     SET failed_login_attempts = 0, locked_until = NULL, totp_last_used_step = ?, updated_at = ?
-     WHERE id = ? AND (totp_last_used_step IS NULL OR totp_last_used_step < ?)`
-  ).bind(validStep, nowIso(), user.id, validStep).run();
-  if (!stepUpdate.meta || stepUpdate.meta.changes !== 1) {
-    return json({ error: "Código ya utilizado. Espera al siguiente código." }, 401);
+  if (validStep !== null) {
+    const stepUpdate = await env.DB.prepare(
+      `UPDATE admin_users
+       SET failed_login_attempts = 0, locked_until = NULL, totp_last_used_step = ?, updated_at = ?
+       WHERE id = ? AND (totp_last_used_step IS NULL OR totp_last_used_step < ?)`
+    ).bind(validStep, nowIso(), user.id, validStep).run();
+    if (!stepUpdate.meta || stepUpdate.meta.changes !== 1) {
+      return json({ error: "Código ya utilizado. Espera al siguiente código." }, 401);
+    }
+  } else {
+    await env.DB.prepare(
+      "UPDATE admin_users SET failed_login_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?"
+    ).bind(nowIso(), user.id).run();
   }
   await env.DB.prepare(
     `INSERT INTO admin_sessions (id, admin_user_id, token_hash, csrf_token_hash, created_at, expires_at)
