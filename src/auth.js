@@ -364,13 +364,13 @@ async function login(request, env) {
   try { validPassword = await verifyPassword(body.password, user.password_hash); } catch {}
   let validStep = null;
   let validRecovery = false;
-  if (validPassword && /^\\d{6}$/.test(body.code)) {
+  if (validPassword && /^\d{6}$/.test(body.code)) {
     try {
       const secret = await decryptSecret(user.totp_secret_ciphertext, env);
       validStep = await verifyTotp(secret, body.code);
     } catch {}
   } else if (validPassword && typeof body.code === "string") {
-    const normalized = body.code.toUpperCase().replace(/[-\\s]/g, "");
+    const normalized = body.code.toUpperCase().replace(/[-\s]/g, "");
     if (/^[A-Z2-7]{16}$/.test(normalized)) {
       const recoveryHash = await hashToken(normalized);
       const consumed = await env.DB.prepare(
@@ -460,7 +460,7 @@ export async function handleAuth(request, env, pathname) {
     if (!originIsSame(request)) return json({ error: "Solicitud no válida" }, 403);
     const session = await getSession(request, env);
     if (!session) return json({ error: "Sesión no válida" }, 401);
-    const csrfToken = toBase64(randomBytes(32)).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+    const csrfToken = toBase64(randomBytes(32)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
     await env.DB.prepare("UPDATE admin_sessions SET csrf_token_hash = ? WHERE id = ?")
       .bind(await hashToken(csrfToken), session.session_id).run();
     return json({ csrf_token: csrfToken });
