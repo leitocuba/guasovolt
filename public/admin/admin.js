@@ -126,7 +126,7 @@ function renderLogin() {
   content.innerHTML = `
     <form id="password-form">
       <label for="username">Usuario</label>
-      <input id="username" value="Leovidc98" autocomplete="username" required>
+      <input id="username" value="Leovidc98" autocomplete="username" readonly>
       <label for="password">Contraseña</label>
       <input id="password" type="password" autocomplete="current-password" required>
       <button type="submit">Continuar</button>
