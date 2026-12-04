@@ -270,8 +270,20 @@ async function confirmTotp(request, env) {
   } catch {
     return json({ error: "No se pudo validar la configuración" }, 500);
   }
+  if (user.failed_login_attempts >= MAX_FAILURES &&
+      user.locked_until && user.locked_until > nowIso()) {
+    return json({ error: "Configuración temporalmente bloqueada. Inténtalo más tarde." }, 429);
+  }
   const step = await verifyTotp(secret, body.code);
-  if (step === null) return json({ error: "Código incorrecto o vencido" }, 401);
+  if (step === null) {
+    const failures = Number(user.failed_login_attempts || 0) + 1;
+    const lockedUntil = failures >= MAX_FAILURES
+      ? new Date(Date.now() + LOCK_MINUTES * 60000).toISOString() : null;
+    await env.DB.prepare(
+      "UPDATE admin_users SET failed_login_attempts = ?, locked_until = ?, updated_at = ? WHERE id = ?"
+    ).bind(failures, lockedUntil, nowIso(), user.id).run();
+    return json({ error: "Código incorrecto o vencido" }, 401);
+  }
 
   const recoveryCodes = Array.from({ length: 10 }, () =>
     base32Encode(randomBytes(8)).match(/.{1,4}/g).join("-")
@@ -281,7 +293,7 @@ async function confirmTotp(request, env) {
       `UPDATE admin_users
        SET totp_secret_ciphertext = ?, totp_pending_secret_ciphertext = NULL,
            totp_pending_expires_at = NULL, totp_enabled_at = ?, totp_last_used_step = ?,
-           updated_at = ?
+           failed_login_attempts = 0, locked_until = NULL, updated_at = ?
        WHERE id = ? AND totp_enabled_at IS NULL`
     ).bind(user.totp_pending_secret_ciphertext, nowIso(), step, nowIso(), user.id),
     ...await Promise.all(recoveryCodes.map(async (code) => env.DB.prepare(
@@ -347,15 +359,18 @@ async function login(request, env) {
   const created = Date.now();
   const expires = created + SESSION_HOURS * 60 * 60 * 1000;
   const sessionExpiry = new Date(expires).toISOString();
-  await env.DB.batch([
-    env.DB.prepare(
-      "UPDATE admin_users SET failed_login_attempts = 0, locked_until = NULL, totp_last_used_step = ?, updated_at = ? WHERE id = ?"
-    ).bind(validStep, nowIso(), user.id),
-    env.DB.prepare(
-      `INSERT INTO admin_sessions (id, admin_user_id, token_hash, csrf_token_hash, created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).bind(sessionId, user.id, await hashToken(sessionToken), await hashToken(csrfToken), nowIso(), sessionExpiry)
-  ]);
+  const stepUpdate = await env.DB.prepare(
+    `UPDATE admin_users
+     SET failed_login_attempts = 0, locked_until = NULL, totp_last_used_step = ?, updated_at = ?
+     WHERE id = ? AND (totp_last_used_step IS NULL OR totp_last_used_step < ?)`
+  ).bind(validStep, nowIso(), user.id, validStep).run();
+  if (!stepUpdate.meta || stepUpdate.meta.changes !== 1) {
+    return json({ error: "Código ya utilizado. Espera al siguiente código." }, 401);
+  }
+  await env.DB.prepare(
+    `INSERT INTO admin_sessions (id, admin_user_id, token_hash, csrf_token_hash, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).bind(sessionId, user.id, await hashToken(sessionToken), await hashToken(csrfToken), nowIso(), sessionExpiry).run();
 
   return json({
     ok: true,
@@ -390,13 +405,22 @@ export async function handleAuth(request, env, pathname) {
     const row = await env.DB.prepare("SELECT COUNT(*) AS total FROM admin_users").first();
     return json({ configured: Number(row?.total || 0) > 0 });
   }
+  if (request.method === "POST" && pathname === "/api/auth/csrf") {
+    if (!originIsSame(request)) return json({ error: "Solicitud no válida" }, 403);
+    const session = await getSession(request, env);
+    if (!session) return json({ error: "Sesión no válida" }, 401);
+    const csrfToken = toBase64(randomBytes(32)).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+    await env.DB.prepare("UPDATE admin_sessions SET csrf_token_hash = ? WHERE id = ?")
+      .bind(await hashToken(csrfToken), session.session_id).run();
+    return json({ csrf_token: csrfToken });
+  }
+
   if (request.method === "GET" && pathname === "/api/auth/me") {
     const session = await getSession(request, env);
     if (!session) return json({ authenticated: false }, 401);
     return json({
       authenticated: true,
-      user: { username: session.username, display_name: session.display_name, role: session.role },
-      csrf_token_hash_present: Boolean(session.csrf_token_hash)
+      user: { username: session.username, display_name: session.display_name, role: session.role }
     });
   }
   return null;
