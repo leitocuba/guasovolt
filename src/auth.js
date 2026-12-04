@@ -307,8 +307,6 @@ async function confirmTotp(request, env) {
     // La cuenta permanece protegida por TOTP; no mostramos códigos que no se hayan guardado.
     return json({ error: "2FA quedó activado, pero no se pudieron generar los códigos de recuperación. Solicita regenerarlos antes de usar el panel." }, 500);
   }
-  return json({ error: "No se pudo completar la activación" }, 500);
-  }
   return json({
     ok: true,
     totp_enabled: true,
