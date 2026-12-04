@@ -6,6 +6,15 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
-  }
+    "run_worker_first": [
+      "/api/*"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "guasovolt-db",
+      "database_id": "f5773ac7-45ba-4491-8b37-810927e57dd5"
+    }
+  ]
 }
