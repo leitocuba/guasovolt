@@ -112,7 +112,7 @@ function renderRecoveryCodes(codes) {
     <div class="recovery-list" id="recovery-list"></div>
     <button id="copy-recovery" type="button">Copiar todos los códigos</button>
     <button id="continue-login" class="secondary" type="button">Ir al inicio de sesión</button>`;
-  document.querySelector("#recovery-list").textContent = codes.join("\\n");
+  document.querySelector("#recovery-list").textContent = codes.join("\n");
   document.querySelector("#copy-recovery").addEventListener("click", async () => {
     await navigator.clipboard.writeText(codes.join("\\n"));
     notify("Códigos copiados. Guárdalos en un lugar privado.", "success");
