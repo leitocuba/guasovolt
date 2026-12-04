@@ -1,0 +1,2 @@
+# Plantilla local únicamente. No incluir valores reales ni subir .dev.vars.
+# Los secretos de producción se configurarán mediante Cloudflare Worker Secrets.
