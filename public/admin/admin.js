@@ -54,6 +54,26 @@ function renderBootstrap() {
     } catch (error) { notify(error.message); }
   });
 }
+function renderResumeSetup() {
+  heading.textContent = "Completar configuración 2FA";
+  intro.textContent = "La cuenta inicial ya existe, pero todavía falta activar el autenticador. Introduce el token temporal de configuración para generar una nueva clave TOTP.";
+  content.innerHTML = `
+    <form id="resume-form">
+      <label for="resume-token">Token temporal de configuración</label>
+      <input id="resume-token" type="password" required autocomplete="off">
+      <button type="submit">Generar nueva clave TOTP</button>
+    </form>`;
+  document.querySelector("#resume-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearMessage();
+    try {
+      const result = await api("/api/auth/resume-totp-setup", {
+        token: document.querySelector("#resume-token").value
+      });
+      renderTotpSetup(result);
+    } catch (error) { notify(error.message); }
+  });
+}
 function renderTotpSetup(result) {
   heading.textContent = "Vincular aplicación autenticadora";
   intro.textContent = "En Google Authenticator, Microsoft Authenticator o 2FAS, añade una cuenta introduciendo manualmente estos datos. La clave solo se muestra durante esta configuración.";
@@ -164,7 +184,9 @@ async function start() {
     const response = await fetch("/api/auth/status", { cache: "no-store" });
     if (!response.ok) throw new Error("No se pudo consultar la configuración.");
     const state = await response.json();
-    if (state.configured) {
+    if (state.setup_pending) {
+      renderResumeSetup();
+    } else if (state.configured) {
       const me = await fetch("/api/auth/me", { cache: "no-store", credentials: "same-origin" });
       if (me.ok) {
         const user = await me.json();
