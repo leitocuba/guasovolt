@@ -3,8 +3,6 @@
 -- Esta migración crea estructura; no inserta productos, usuarios ni datos comerciales.
 -- IDs y timestamps UTC se generan desde la aplicación.
 
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE admin_users (
   id TEXT PRIMARY KEY,
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
