@@ -14,9 +14,22 @@ export default {
         const response = await handleAuth(request, env, url.pathname);
         if (response) return response;
       } catch (error) {
-        // No exponer detalles internos, secretos ni trazas al cliente.
+        // Diagnóstico temporal: nunca registrar cuerpo, cookies ni variables secretas.
+        const diagnosticId = request.headers.get("cf-ray") || "unavailable";
+        console.error("[GuasoVolt auth diagnostic]", {
+          diagnosticId,
+          method: request.method,
+          path: url.pathname,
+          errorName: error instanceof Error ? error.name : "UnknownError",
+          errorMessage: error instanceof Error ? error.message : "Non-Error value thrown",
+          stack: error instanceof Error ? error.stack : undefined
+        });
+        // No exponer detalles internos al cliente; el ID permite localizar el log.
         return Response.json(
-          { error: "Error interno del servicio de autenticación" },
+          {
+            error: "Error interno del servicio de autenticación",
+            error_id: diagnosticId
+          },
           { status: 500, headers: { "cache-control": "no-store" } }
         );
       }
