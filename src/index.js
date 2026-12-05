@@ -26,8 +26,8 @@ function withSecurityHeaders(response) {
 
 /**
  * GuasoVolt — Worker.
- * API de salud y autenticación administrativa; el resto de módulos se incorporará
- * por etapas. Los endpoints administrativos nunca se sirven como archivos públicos.
+ * API de salud, autenticación administrativa y gestión protegida de productos.
+ * Los endpoints administrativos nunca se sirven como archivos públicos.
  */
 export default {
   async fetch(request, env) {
@@ -85,7 +85,7 @@ export default {
         return withSecurityHeaders(Response.json({
           ok: true,
           service: "guasovolt-api",
-          stage: "admin-auth-foundation",
+          stage: "admin-products",
           database: "connected"
         }));
       } catch {
