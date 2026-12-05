@@ -8,7 +8,7 @@
  * - AUTH_ENCRYPTION_KEY: 32 bytes aleatorios codificados en Base64.
  */
 const SESSION_COOKIE = "__Host-guaso_admin";
-const PASSWORD_ITERATIONS = 310000;
+const PASSWORD_ITERATIONS = 100000;
 const SESSION_HOURS = 8;
 const MAX_FAILURES = 5;
 const LOCK_MINUTES = 15;
@@ -90,7 +90,7 @@ async function verifyPassword(password, record) {
   const [scheme, iterationsText, saltText, hashText] = record.split("$");
   const iterations = Number(iterationsText);
   if (scheme !== "pbkdf2-sha256" || !Number.isInteger(iterations) ||
-      iterations < 100000 || iterations > 1000000 || !saltText || !hashText) return false;
+      iterations < 100000 || iterations > 100000 || !saltText || !hashText) return false;
   try {
     const actual = await derivePasswordHash(password, fromBase64(saltText), iterations);
     return equalBytes(actual, fromBase64(hashText));
