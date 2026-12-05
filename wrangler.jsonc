@@ -16,5 +16,11 @@
       "database_name": "guasovolt-db",
       "database_id": "f5773ac7-45ba-4491-8b37-810927e57dd5"
     }
-  ]
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true
+    }
+  }
 }
