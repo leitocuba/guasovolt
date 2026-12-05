@@ -308,9 +308,7 @@ async function confirmTotp(request, env) {
   }
   const step = await verifyTotp(secret, body.code);
   if (step === null) {
-    const failures = Number(user.failed_login_attempts || 0) + 1;
-    const lockedUntil = failures >= MAX_FAILURES
-      ? new Date(Date.now() + LOCK_MINUTES * 60000).toISOString() : null;
+    const lockedUntil = new Date(Date.now() + LOCK_MINUTES * 60000).toISOString();
     await env.DB.prepare(
       `UPDATE admin_users
        SET failed_login_attempts = failed_login_attempts + 1,
@@ -392,9 +390,7 @@ async function login(request, env) {
     user.totp_last_used_step !== null && user.totp_last_used_step !== undefined &&
     validStep <= user.totp_last_used_step;
   if (!validPassword || (!validRecovery && (validStep === null || replayedTotp))) {
-    const failures = Number(user.failed_login_attempts || 0) + 1;
-    const lockedUntil = failures >= MAX_FAILURES
-      ? new Date(Date.now() + LOCK_MINUTES * 60000).toISOString() : null;
+    const lockedUntil = new Date(Date.now() + LOCK_MINUTES * 60000).toISOString();
     await env.DB.prepare(
       `UPDATE admin_users
        SET failed_login_attempts = failed_login_attempts + 1,
