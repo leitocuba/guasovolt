@@ -158,7 +158,12 @@ async function verifyTotp(secret, code, now = Date.now()) {
 
 function originIsSame(request) {
   const origin = request.headers.get("Origin");
-  return !origin || origin === new URL(request.url).origin;
+  if (!origin) return false;
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
 }
 
 async function readJson(request) {
@@ -307,8 +312,12 @@ async function confirmTotp(request, env) {
     const lockedUntil = failures >= MAX_FAILURES
       ? new Date(Date.now() + LOCK_MINUTES * 60000).toISOString() : null;
     await env.DB.prepare(
-      "UPDATE admin_users SET failed_login_attempts = ?, locked_until = ?, updated_at = ? WHERE id = ?"
-    ).bind(failures, lockedUntil, nowIso(), user.id).run();
+      `UPDATE admin_users
+       SET failed_login_attempts = failed_login_attempts + 1,
+           locked_until = CASE WHEN failed_login_attempts + 1 >= ? THEN ? ELSE NULL END,
+           updated_at = ?
+       WHERE id = ?`
+    ).bind(MAX_FAILURES, lockedUntil, nowIso(), user.id).run();
     return json({ error: "Código incorrecto o vencido" }, 401);
   }
 
@@ -387,8 +396,12 @@ async function login(request, env) {
     const lockedUntil = failures >= MAX_FAILURES
       ? new Date(Date.now() + LOCK_MINUTES * 60000).toISOString() : null;
     await env.DB.prepare(
-      "UPDATE admin_users SET failed_login_attempts = ?, locked_until = ?, updated_at = ? WHERE id = ?"
-    ).bind(failures, lockedUntil, nowIso(), user.id).run();
+      `UPDATE admin_users
+       SET failed_login_attempts = failed_login_attempts + 1,
+           locked_until = CASE WHEN failed_login_attempts + 1 >= ? THEN ? ELSE NULL END,
+           updated_at = ?
+       WHERE id = ?`
+    ).bind(MAX_FAILURES, lockedUntil, nowIso(), user.id).run();
     return json({ error: "Credenciales o código incorrectos" }, 401);
   }
 
