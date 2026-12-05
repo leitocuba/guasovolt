@@ -137,7 +137,7 @@ async function updateProduct(request, env, productId) {
        WHERE id = ?`
     ).bind(categoryId, sku, slug, name, shortDescription, description, status, featured, timestamp, productId).run();
   } catch (error) {
-    if (String(error).includes("UNIQUE")) return json({ error: "El SKU ya está asignado a otro producto." }, 409);
+    if (String(error).includes("UNIQUE")) return json({ error: "El SKU o el identificador público ya está en uso. Revisa los datos e inténtalo de nuevo." }, 409);
     throw error;
   }
   return json({ ok: true, product_id: productId });
