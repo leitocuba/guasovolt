@@ -123,8 +123,8 @@ async function updateProduct(request, env, productId) {
   }
 
   const category = await env.DB.prepare(
-    "SELECT id FROM categories WHERE id = ? AND is_active = 1 LIMIT 1"
-  ).bind(categoryId).first();
+    "SELECT id FROM categories WHERE id = ? AND (is_active = 1 OR id = ?) LIMIT 1"
+  ).bind(categoryId, current.category_id).first();
   if (!category) return json({ error: "Selecciona una categoría activa." }, 400);
 
   const slug = name === current.name ? current.slug : await uniqueSlug(env.DB, name, productId);
