@@ -94,7 +94,7 @@ async function createProduct(request, env, session) {
     ).bind(id, categoryId, sku, slug, name, shortDescription, description,
       status, featured, timestamp, timestamp, session.admin_user_id).run();
   } catch (error) {
-    if (String(error).includes("UNIQUE")) return json({ error: "El SKU ya está asignado a otro producto." }, 409);
+    if (String(error).includes("UNIQUE")) return json({ error: "El SKU o el identificador público ya está en uso. Revisa los datos e inténtalo de nuevo." }, 409);
     throw error;
   }
   return json({ ok: true, product_id: id }, 201);
@@ -127,14 +127,15 @@ async function updateProduct(request, env, productId) {
   ).bind(categoryId).first();
   if (!category) return json({ error: "Selecciona una categoría activa." }, 400);
 
+  const slug = name === current.name ? current.slug : await uniqueSlug(env.DB, name, productId);
   const timestamp = nowIso();
   try {
     await env.DB.prepare(
       `UPDATE products
-       SET category_id = ?, sku = ?, name = ?, short_description = ?, description = ?,
+       SET category_id = ?, sku = ?, slug = ?, name = ?, short_description = ?, description = ?,
            status = ?, is_featured = ?, updated_at = ?
        WHERE id = ?`
-    ).bind(categoryId, sku, name, shortDescription, description, status, featured, timestamp, productId).run();
+    ).bind(categoryId, sku, slug, name, shortDescription, description, status, featured, timestamp, productId).run();
   } catch (error) {
     if (String(error).includes("UNIQUE")) return json({ error: "El SKU ya está asignado a otro producto." }, 409);
     throw error;
