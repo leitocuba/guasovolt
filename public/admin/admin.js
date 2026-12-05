@@ -214,6 +214,7 @@ function renderProductList(products, categories) {
   const create = document.createElement("button");
   create.type = "button";
   create.textContent = "Añadir producto";
+  create.disabled = categories.length === 0;
   create.addEventListener("click", () => renderProductForm(null, categories, products));
   toolbar.append(count, create);
   content.append(toolbar);
@@ -221,7 +222,9 @@ function renderProductList(products, categories) {
   if (!products.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
-    empty.textContent = "Todavía no hay productos registrados. Puedes añadir el primero.";
+    empty.textContent = categories.length
+      ? "Todavía no hay productos registrados. Puedes añadir el primero."
+      : "No hay categorías activas disponibles. Antes de crear productos, debe habilitarse al menos una categoría.";
     content.append(empty);
   } else {
     const list = document.createElement("div");
@@ -264,12 +267,14 @@ async function refreshProductPanel() {
   try {
     const data = await loadProductData();
     renderProductList(data.products, data.categories);
+    return true;
   } catch (error) {
     if (/Sesión no válida/i.test(error.message)) {
       csrfToken = "";
       renderLogin();
     }
     notify(error.message);
+    return false;
   }
 }
 function renderProductForm(product, categories, products) {
@@ -281,9 +286,12 @@ function renderProductForm(product, categories, products) {
   const title = document.createElement("h2");
   title.textContent = product ? "Editar producto" : "Nuevo producto";
   form.append(title);
-  addField(form, "Nombre del producto", "name", "text", product?.name || "").maxLength = 180;
+  const nameField = addField(form, "Nombre del producto", "name", "text", product?.name || "");
+  nameField.maxLength = 180;
+  nameField.required = true;
   const categoryOptions = categories.map(category => ({ value: category.id, label: category.name }));
-  addSelect(form, "Categoría", "category_id", categoryOptions, product?.category_id || categories[0]?.id || "");
+  const categoryField = addSelect(form, "Categoría", "category_id", categoryOptions, product?.category_id || categories[0]?.id || "");
+  categoryField.required = true;
   addField(form, "SKU (opcional)", "sku", "text", product?.sku || "").maxLength = 80;
   addField(form, "Descripción breve", "short_description", "textarea", product?.short_description || "").maxLength = 300;
   addField(form, "Descripción", "description", "textarea", product?.description || "").maxLength = 10000;
@@ -321,20 +329,20 @@ function renderProductForm(product, categories, products) {
     save.disabled = true;
     save.textContent = "Guardando…";
     const payload = {
-      name: form.elements.name.value,
-      category_id: form.elements.category_id.value,
-      sku: form.elements.sku.value,
-      short_description: form.elements.short_description.value,
-      description: form.elements.description.value,
-      status: form.elements.status.value,
-      is_featured: form.elements.is_featured.checked,
+      name: form.querySelector('[name="name"]').value,
+      category_id: form.querySelector('[name="category_id"]').value,
+      sku: form.querySelector('[name="sku"]').value,
+      short_description: form.querySelector('[name="short_description"]').value,
+      description: form.querySelector('[name="description"]').value,
+      status: form.querySelector('[name="status"]').value,
+      is_featured: form.querySelector('[name="is_featured"]').checked,
       csrf_token: csrfToken
     };
     try {
       const path = product ? `/api/admin/products/${product.id}` : "/api/admin/products";
       await api(path, payload, product ? "PATCH" : "POST");
-      await refreshProductPanel();
-      notify(product ? "Producto actualizado correctamente." : "Producto creado correctamente.", "success");
+      const refreshed = await refreshProductPanel();
+      if (refreshed) notify(product ? "Producto actualizado correctamente." : "Producto creado correctamente.", "success");
     } catch (error) {
       notify(error.message);
       save.disabled = false;
