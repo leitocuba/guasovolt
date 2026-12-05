@@ -1,6 +1,29 @@
 import { handleAuth } from "./auth.js";
 
 /**
+ * Cabeceras HTTP de seguridad comunes para API y archivos estáticos.
+ * CSP permite únicamente recursos propios y Google Fonts, utilizado por la página pública.
+ */
+function withSecurityHeaders(response) {
+  const headers = new Headers(response.headers);
+
+  headers.set("Content-Security-Policy",
+    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; upgrade-insecure-requests"
+  );
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("Strict-Transport-Security", "max-age=31536000");
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+
+/**
  * GuasoVolt — Worker.
  * API de salud y autenticación administrativa; el resto de módulos se incorporará
  * por etapas. Los endpoints administrativos nunca se sirven como archivos públicos.
@@ -12,7 +35,7 @@ export default {
     if (url.pathname.startsWith("/api/auth/")) {
       try {
         const response = await handleAuth(request, env, url.pathname);
-        if (response) return response;
+        if (response) return withSecurityHeaders(response);
       } catch (error) {
         // Diagnóstico temporal: nunca registrar cuerpo, cookies ni variables secretas.
         const diagnosticId = request.headers.get("cf-ray") || "unavailable";
@@ -25,13 +48,13 @@ export default {
           stack: error instanceof Error ? error.stack : undefined
         });
         // No exponer detalles internos al cliente; el ID permite localizar el log.
-        return Response.json(
+        return withSecurityHeaders(Response.json(
           {
             error: "Error interno del servicio de autenticación",
             error_id: diagnosticId
           },
           { status: 500, headers: { "cache-control": "no-store" } }
-        );
+        ));
       }
     }
 
@@ -39,24 +62,28 @@ export default {
       try {
         const result = await env.DB.prepare("SELECT 1 AS ok").first();
         if (!result || result.ok !== 1) throw new Error("D1 health check failed");
-        return Response.json({
+        return withSecurityHeaders(Response.json({
           ok: true,
           service: "guasovolt-api",
           stage: "admin-auth-foundation",
           database: "connected"
-        });
+        }));
       } catch {
-        return Response.json(
+        return withSecurityHeaders(Response.json(
           { ok: false, service: "guasovolt-api", stage: "d1-check", database: "unavailable" },
           { status: 500 }
-        );
+        ));
       }
     }
 
     if (url.pathname.startsWith("/api/")) {
-      return Response.json({ error: "Endpoint no implementado" }, { status: 404 });
+      return withSecurityHeaders(Response.json(
+        { error: "Endpoint no implementado" },
+        { status: 404 }
+      ));
     }
 
-    return env.ASSETS.fetch(request);
+    const assetResponse = await env.ASSETS.fetch(request);
+    return withSecurityHeaders(assetResponse);
   }
 };
