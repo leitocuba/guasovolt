@@ -1,4 +1,5 @@
 import { handleAuth } from "./auth.js";
+import { handleProducts } from "./products.js";
 
 /**
  * Cabeceras HTTP de seguridad comunes para API y archivos estáticos.
@@ -53,6 +54,25 @@ export default {
             error: "Error interno del servicio de autenticación",
             error_id: diagnosticId
           },
+          { status: 500, headers: { "cache-control": "no-store" } }
+        ));
+      }
+    }
+
+    if (url.pathname.startsWith("/api/admin/")) {
+      try {
+        const response = await handleProducts(request, env, url.pathname);
+        if (response) return withSecurityHeaders(response);
+      } catch (error) {
+        const diagnosticId = request.headers.get("cf-ray") || "unavailable";
+        console.error("[GuasoVolt admin products diagnostic]", {
+          diagnosticId,
+          method: request.method,
+          path: url.pathname,
+          errorName: error instanceof Error ? error.name : "UnknownError"
+        });
+        return withSecurityHeaders(Response.json(
+          { error: "Error interno al gestionar productos.", error_id: diagnosticId },
           { status: 500, headers: { "cache-control": "no-store" } }
         ));
       }
