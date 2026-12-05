@@ -14,13 +14,18 @@ function clearMessage() {
   message.hidden = true;
   message.textContent = "";
 }
-async function api(path, body) {
-  const response = await fetch(path, {
-    method: "POST",
+async function api(path, body, method = "POST") {
+  const options = {
+    method,
     credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body)
-  });
+    cache: "no-store",
+    headers: {}
+  };
+  if (body !== undefined) {
+    options.headers["content-type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, options);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "No se pudo completar la solicitud.");
   return data;
@@ -163,21 +168,192 @@ function renderCodeStep() {
     } catch (error) { notify(error.message); }
   });
 }
-function renderAuthenticated(user) {
-  heading.textContent = "Identidad verificada";
-  intro.textContent = `Sesión iniciada como ${user.display_name} (${user.role}).`;
-  content.innerHTML = `
-    <div class="success-panel">La contraseña y el código autenticador fueron validados correctamente. La sesión está protegida.</div>
-    <p class="hint">El panel de gestión se habilitará en la siguiente etapa, después de completar las pruebas de seguridad.</p>
-    <button id="logout" class="secondary" type="button">Cerrar sesión</button>`;
-  document.querySelector("#logout").addEventListener("click", async () => {
-    try {
-      await api("/api/auth/logout", { csrf_token: csrfToken });
+function addField(form, labelText, name, type = "text", value = "") {
+  const label = document.createElement("label");
+  label.htmlFor = `product-${name}`;
+  label.textContent = labelText;
+  const field = document.createElement(type === "textarea" ? "textarea" : "input");
+  field.id = `product-${name}`;
+  field.name = name;
+  if (type !== "textarea") field.type = type;
+  field.value = value ?? "";
+  form.append(label, field);
+  return field;
+}
+function addSelect(form, labelText, name, options, selected) {
+  const label = document.createElement("label");
+  label.htmlFor = `product-${name}`;
+  label.textContent = labelText;
+  const select = document.createElement("select");
+  select.id = `product-${name}`;
+  select.name = name;
+  for (const item of options) {
+    const option = document.createElement("option");
+    option.value = item.value;
+    option.textContent = item.label;
+    option.selected = item.value === selected;
+    select.append(option);
+  }
+  form.append(label, select);
+  return select;
+}
+async function loadProductData() {
+  const [categoryData, productData] = await Promise.all([
+    api("/api/admin/categories", undefined, "GET"),
+    api("/api/admin/products", undefined, "GET")
+  ]);
+  return { categories: categoryData.categories || [], products: productData.products || [] };
+}
+function renderProductList(products, categories) {
+  content.replaceChildren();
+  const toolbar = document.createElement("div");
+  toolbar.className = "admin-toolbar";
+  const count = document.createElement("p");
+  count.className = "hint";
+  count.textContent = `${products.length} producto(s) registrados`;
+  const create = document.createElement("button");
+  create.type = "button";
+  create.textContent = "Añadir producto";
+  create.addEventListener("click", () => renderProductForm(null, categories, products));
+  toolbar.append(count, create);
+  content.append(toolbar);
+
+  if (!products.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = "Todavía no hay productos registrados. Puedes añadir el primero.";
+    content.append(empty);
+  } else {
+    const list = document.createElement("div");
+    list.className = "product-list";
+    for (const product of products) {
+      const item = document.createElement("article");
+      item.className = "product-item";
+      const details = document.createElement("div");
+      details.className = "product-details";
+      const name = document.createElement("h3");
+      name.textContent = product.name;
+      const meta = document.createElement("p");
+      meta.textContent = `${product.category_name || "Sin categoría"} · SKU: ${product.sku || "No asignado"}`;
+      const status = document.createElement("span");
+      status.className = `status status-${product.status}`;
+      status.textContent = ({ draft: "Borrador", published: "Publicado", hidden: "Oculto" })[product.status] || product.status;
+      const featured = document.createElement("span");
+      featured.className = "featured-label";
+      featured.textContent = product.is_featured ? " · Destacado" : "";
+      details.append(name, meta, status, featured);
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "secondary edit-button";
+      edit.textContent = "Editar";
+      edit.addEventListener("click", () => renderProductForm(product, categories, products));
+      item.append(details, edit);
+      list.append(item);
+    }
+    content.append(list);
+  }
+  const logout = document.createElement("button");
+  logout.type = "button";
+  logout.className = "secondary logout-button";
+  logout.textContent = "Cerrar sesión";
+  logout.addEventListener("click", logoutAdmin);
+  content.append(logout);
+}
+async function refreshProductPanel() {
+  clearMessage();
+  try {
+    const data = await loadProductData();
+    renderProductList(data.products, data.categories);
+  } catch (error) {
+    if (/Sesión no válida/i.test(error.message)) {
       csrfToken = "";
       renderLogin();
-      notify("Sesión cerrada.", "success");
-    } catch (error) { notify(error.message); }
+    }
+    notify(error.message);
+  }
+}
+function renderProductForm(product, categories, products) {
+  clearMessage();
+  content.replaceChildren();
+  const form = document.createElement("form");
+  form.id = "product-form";
+  form.className = "product-form";
+  const title = document.createElement("h2");
+  title.textContent = product ? "Editar producto" : "Nuevo producto";
+  form.append(title);
+  addField(form, "Nombre del producto", "name", "text", product?.name || "").maxLength = 180;
+  const categoryOptions = categories.map(category => ({ value: category.id, label: category.name }));
+  addSelect(form, "Categoría", "category_id", categoryOptions, product?.category_id || categories[0]?.id || "");
+  addField(form, "SKU (opcional)", "sku", "text", product?.sku || "").maxLength = 80;
+  addField(form, "Descripción breve", "short_description", "textarea", product?.short_description || "").maxLength = 300;
+  addField(form, "Descripción", "description", "textarea", product?.description || "").maxLength = 10000;
+  addSelect(form, "Estado", "status", [
+    { value: "draft", label: "Borrador" },
+    { value: "published", label: "Publicado" },
+    { value: "hidden", label: "Oculto" }
+  ], product?.status || "draft");
+  const featuredLabel = document.createElement("label");
+  featuredLabel.className = "checkbox-label";
+  const featured = document.createElement("input");
+  featured.type = "checkbox";
+  featured.name = "is_featured";
+  featured.checked = Boolean(product?.is_featured);
+  featuredLabel.append(featured, document.createTextNode(" Marcar como destacado"));
+  form.append(featuredLabel);
+
+  const actions = document.createElement("div");
+  actions.className = "form-actions";
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.textContent = product ? "Guardar cambios" : "Crear producto";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "secondary";
+  cancel.textContent = "Cancelar";
+  cancel.addEventListener("click", () => renderProductList(products, categories));
+  actions.append(save, cancel);
+  form.append(actions);
+  content.append(form);
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    clearMessage();
+    save.disabled = true;
+    save.textContent = "Guardando…";
+    const payload = {
+      name: form.elements.name.value,
+      category_id: form.elements.category_id.value,
+      sku: form.elements.sku.value,
+      short_description: form.elements.short_description.value,
+      description: form.elements.description.value,
+      status: form.elements.status.value,
+      is_featured: form.elements.is_featured.checked,
+      csrf_token: csrfToken
+    };
+    try {
+      const path = product ? `/api/admin/products/${product.id}` : "/api/admin/products";
+      await api(path, payload, product ? "PATCH" : "POST");
+      await refreshProductPanel();
+      notify(product ? "Producto actualizado correctamente." : "Producto creado correctamente.", "success");
+    } catch (error) {
+      notify(error.message);
+      save.disabled = false;
+      save.textContent = product ? "Guardar cambios" : "Crear producto";
+    }
   });
+}
+async function logoutAdmin() {
+  try {
+    await api("/api/auth/logout", { csrf_token: csrfToken });
+    csrfToken = "";
+    renderLogin();
+    notify("Sesión cerrada.", "success");
+  } catch (error) { notify(error.message); }
+}
+function renderAuthenticated(user) {
+  heading.textContent = "Gestión de productos";
+  intro.textContent = `Sesión iniciada como ${user.display_name} (${user.role}). Administra el catálogo de GuasoVolt desde este panel.`;
+  refreshProductPanel();
 }
 async function start() {
   try {
