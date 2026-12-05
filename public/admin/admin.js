@@ -290,6 +290,12 @@ function renderProductForm(product, categories, products) {
   nameField.maxLength = 180;
   nameField.required = true;
   const categoryOptions = categories.map(category => ({ value: category.id, label: category.name }));
+  if (product && !categories.some(category => category.id === product.category_id)) {
+    categoryOptions.unshift({
+      value: product.category_id,
+      label: `${product.category_name || "Categoría actual"} (inactiva)`
+    });
+  }
   const categoryField = addSelect(form, "Categoría", "category_id", categoryOptions, product?.category_id || categories[0]?.id || "");
   categoryField.required = true;
   addField(form, "SKU (opcional)", "sku", "text", product?.sku || "").maxLength = 80;
@@ -342,7 +348,13 @@ function renderProductForm(product, categories, products) {
       const path = product ? `/api/admin/products/${product.id}` : "/api/admin/products";
       await api(path, payload, product ? "PATCH" : "POST");
       const refreshed = await refreshProductPanel();
-      if (refreshed) notify(product ? "Producto actualizado correctamente." : "Producto creado correctamente.", "success");
+      if (refreshed) {
+        notify(product ? "Producto actualizado correctamente." : "Producto creado correctamente.", "success");
+      } else if (content.contains(form)) {
+        save.disabled = true;
+        save.textContent = "Guardado";
+        notify("El producto se guardó, pero no se pudo actualizar la lista. Recarga esta página antes de continuar.", "success");
+      }
     } catch (error) {
       notify(error.message);
       save.disabled = false;
