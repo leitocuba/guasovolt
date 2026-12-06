@@ -174,12 +174,6 @@ export async function handleProducts(request, env, pathname) {
 }
 
 
-/**
- * Catálogo público: solo expone productos publicados de categorías activas.
- * No devuelve SKU, identificadores internos, datos de auditoría ni información administrativa.
- */
-
-
 const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = new Map([
   ["image/jpeg", "jpg"],
@@ -221,16 +215,19 @@ export async function handleProductImages(request, env, pathname) {
   const isUpload = Boolean(productMatch) && request.method === "POST";
   const isList = Boolean(productMatch) && request.method === "GET";
   const isDelete = Boolean(imageMatch) && request.method === "DELETE";
-  if (!isUpload && !isList && !isDelete) return json({ error: "Método no permitido." }, 405);
+  const isSetPrimary = Boolean(imageMatch) && request.method === "PATCH";
+  if (!isUpload && !isList && !isDelete && !isSetPrimary) {
+    return json({ error: "Método no permitido." }, 405);
+  }
 
   let form = null;
   let body = null;
-  if (isDelete) {
+  if (isDelete || isSetPrimary) {
     body = await request.json().catch(() => null);
   }
 
   const authorization = await authorizeAdmin(request, env, {
-    write: isUpload || isDelete,
+    write: isUpload || isDelete || isSetPrimary,
     csrfToken: isUpload ? request.headers.get("X-CSRF-Token") : body?.csrf_token
   });
   if (authorization instanceof Response) return authorization;
@@ -314,9 +311,19 @@ export async function handleProductImages(request, env, pathname) {
   }
 
   const image = await env.DB.prepare(
-    "SELECT id, r2_key FROM product_images WHERE id = ? LIMIT 1"
+    "SELECT id, product_id, r2_key FROM product_images WHERE id = ? LIMIT 1"
   ).bind(imageMatch[1]).first();
   if (!image) return json({ error: "Imagen no encontrada." }, 404);
+
+  if (isSetPrimary) {
+    await env.DB.prepare(
+      "UPDATE product_images SET sort_order = sort_order + 1 WHERE product_id = ? AND id <> ?"
+    ).bind(image.product_id, image.id).run();
+    await env.DB.prepare(
+      "UPDATE product_images SET sort_order = 0 WHERE id = ?"
+    ).bind(image.id).run();
+    return json({ ok: true });
+  }
 
   await env.PRODUCT_IMAGES.delete(image.r2_key);
   await env.DB.prepare("DELETE FROM product_images WHERE id = ?").bind(image.id).run();
@@ -358,6 +365,10 @@ export async function handlePublicImage(request, env, pathname) {
   return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
 }
 
+/**
+ * Catálogo público: solo expone productos publicados de categorías activas.
+ * No devuelve SKU, identificadores internos, datos de auditoría ni información administrativa.
+ */
 export async function handlePublicProducts(request, env, pathname) {
   if (pathname !== "/api/products") return null;
   if (request.method !== "GET") {
