@@ -205,6 +205,25 @@ async function getSession(request, env) {
   return row || null;
 }
 
+export async function authorizeAdmin(request, env, { write = false, csrfToken = null } = {}) {
+  if (write && !originIsSame(request)) {
+    return json({ error: "Solicitud no válida." }, 403);
+  }
+  const session = await getSession(request, env);
+  if (!session) return json({ error: "Sesión no válida. Inicia sesión nuevamente." }, 401);
+
+  if (write) {
+    if (typeof csrfToken !== "string" || !csrfToken) {
+      return json({ error: "Falta la verificación de seguridad de la solicitud." }, 403);
+    }
+    const suppliedHash = await hashToken(csrfToken);
+    if (!session.csrf_token_hash || suppliedHash !== session.csrf_token_hash) {
+      return json({ error: "Verificación CSRF fallida." }, 403);
+    }
+  }
+  return session;
+}
+
 async function bootstrap(request, env) {
   if (!originIsSame(request)) return json({ error: "Solicitud no válida" }, 403);
   if (!env.ADMIN_BOOTSTRAP_TOKEN) return json({ error: "Configuración inicial no habilitada" }, 404);

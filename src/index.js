@@ -1,4 +1,5 @@
 import { handleAuth } from "./auth.js";
+import { handleProducts } from "./products.js";
 
 /**
  * Cabeceras HTTP de seguridad comunes para API y archivos estáticos.
@@ -25,8 +26,8 @@ function withSecurityHeaders(response) {
 
 /**
  * GuasoVolt — Worker.
- * API de salud y autenticación administrativa; el resto de módulos se incorporará
- * por etapas. Los endpoints administrativos nunca se sirven como archivos públicos.
+ * API de salud, autenticación administrativa y gestión protegida de productos.
+ * Los endpoints administrativos nunca se sirven como archivos públicos.
  */
 export default {
   async fetch(request, env) {
@@ -43,9 +44,7 @@ export default {
           diagnosticId,
           method: request.method,
           path: url.pathname,
-          errorName: error instanceof Error ? error.name : "UnknownError",
-          errorMessage: error instanceof Error ? error.message : "Non-Error value thrown",
-          stack: error instanceof Error ? error.stack : undefined
+          errorName: error instanceof Error ? error.name : "UnknownError"
         });
         // No exponer detalles internos al cliente; el ID permite localizar el log.
         return withSecurityHeaders(Response.json(
@@ -58,6 +57,25 @@ export default {
       }
     }
 
+    if (url.pathname.startsWith("/api/admin/")) {
+      try {
+        const response = await handleProducts(request, env, url.pathname);
+        if (response) return withSecurityHeaders(response);
+      } catch (error) {
+        const diagnosticId = request.headers.get("cf-ray") || "unavailable";
+        console.error("[GuasoVolt admin products diagnostic]", {
+          diagnosticId,
+          method: request.method,
+          path: url.pathname,
+          errorName: error instanceof Error ? error.name : "UnknownError"
+        });
+        return withSecurityHeaders(Response.json(
+          { error: "Error interno al gestionar productos.", error_id: diagnosticId },
+          { status: 500, headers: { "cache-control": "no-store" } }
+        ));
+      }
+    }
+
     if (url.pathname === "/api/health") {
       try {
         const result = await env.DB.prepare("SELECT 1 AS ok").first();
@@ -65,7 +83,7 @@ export default {
         return withSecurityHeaders(Response.json({
           ok: true,
           service: "guasovolt-api",
-          stage: "admin-auth-foundation",
+          stage: "admin-products",
           database: "connected"
         }));
       } catch {
