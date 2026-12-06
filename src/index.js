@@ -44,9 +44,7 @@ export default {
           diagnosticId,
           method: request.method,
           path: url.pathname,
-          errorName: error instanceof Error ? error.name : "UnknownError",
-          errorMessage: error instanceof Error ? error.message : "Non-Error value thrown",
-          stack: error instanceof Error ? error.stack : undefined
+          errorName: error instanceof Error ? error.name : "UnknownError"
         });
         // No exponer detalles internos al cliente; el ID permite localizar el log.
         return withSecurityHeaders(Response.json(
