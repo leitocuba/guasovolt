@@ -178,6 +178,180 @@ export async function handleProducts(request, env, pathname) {
  * Catálogo público: solo expone productos publicados de categorías activas.
  * No devuelve SKU, identificadores internos, datos de auditoría ni información administrativa.
  */
+
+
+const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_TYPES = new Map([
+  ["image/jpeg", "jpg"],
+  ["image/png", "png"],
+  ["image/webp", "webp"]
+]);
+
+function validImageSignature(bytes, mime) {
+  if (mime === "image/jpeg") return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (mime === "image/png") return bytes.length >= 8 &&
+    [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => bytes[index] === value);
+  if (mime === "image/webp") {
+    return bytes.length >= 12 &&
+      String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+      String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+  }
+  return false;
+}
+
+async function listProductImages(env, productId) {
+  const result = await env.DB.prepare(
+    "SELECT id, alt_text, sort_order FROM product_images WHERE product_id = ? ORDER BY sort_order, created_at, id"
+  ).bind(productId).all();
+  return (result.results || []).map(image => ({
+    ...image,
+    image_url: `/media/${image.id}`
+  }));
+}
+
+/**
+ * Gestión de imágenes: todas las operaciones requieren sesión administrativa.
+ * Las escrituras validan Origin y CSRF mediante authorizeAdmin.
+ */
+export async function handleProductImages(request, env, pathname) {
+  const productMatch = pathname.match(/^\/api\/admin\/products\/([a-f0-9-]{36})\/images$/i);
+  const imageMatch = pathname.match(/^\/api\/admin\/images\/([a-f0-9-]{36})$/i);
+  if (!productMatch && !imageMatch) return null;
+
+  const isUpload = Boolean(productMatch) && request.method === "POST";
+  const isList = Boolean(productMatch) && request.method === "GET";
+  const isDelete = Boolean(imageMatch) && request.method === "DELETE";
+  if (!isUpload && !isList && !isDelete) return json({ error: "Método no permitido." }, 405);
+
+  let form = null;
+  let body = null;
+  if (isUpload) {
+    form = await request.formData().catch(() => null);
+    if (!form) return json({ error: "Formulario de imagen no válido." }, 400);
+  } else if (isDelete) {
+    body = await request.json().catch(() => null);
+  }
+
+  const authorization = await authorizeAdmin(request, env, {
+    write: isUpload || isDelete,
+    csrfToken: isUpload ? form.get("csrf_token") : body?.csrf_token
+  });
+  if (authorization instanceof Response) return authorization;
+
+  if (!env.PRODUCT_IMAGES) {
+    return json({ error: "El almacenamiento de imágenes no está configurado." }, 503);
+  }
+
+  if (isList) {
+    const product = await env.DB.prepare("SELECT id FROM products WHERE id = ? LIMIT 1")
+      .bind(productMatch[1]).first();
+    if (!product) return json({ error: "Producto no encontrado." }, 404);
+    return json({ images: await listProductImages(env, productMatch[1]) });
+  }
+
+  if (isUpload) {
+    const productId = productMatch[1];
+    const product = await env.DB.prepare("SELECT id FROM products WHERE id = ? LIMIT 1")
+      .bind(productId).first();
+    if (!product) return json({ error: "Producto no encontrado." }, 404);
+
+    const file = form.get("image");
+    if (!file || typeof file.arrayBuffer !== "function" || typeof file.size !== "number") {
+      return json({ error: "Selecciona una imagen válida." }, 400);
+    }
+    if (file.size < 1 || file.size > MAX_PRODUCT_IMAGE_BYTES) {
+      return json({ error: "Cada imagen debe pesar como máximo 5 MB." }, 400);
+    }
+    const extension = IMAGE_TYPES.get(file.type);
+    if (!extension) return json({ error: "Formato no permitido. Usa JPG, PNG o WebP." }, 415);
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!validImageSignature(bytes, file.type)) {
+      return json({ error: "El archivo no coincide con un formato de imagen permitido." }, 415);
+    }
+
+    let altText;
+    try {
+      altText = cleanText(form.get("alt_text") || "", 180, "texto alternativo", { optional: true });
+    } catch (error) {
+      return json({ error: error.message }, 400);
+    }
+
+    const id = crypto.randomUUID();
+    const key = `${productId}/${id}.${extension}`;
+    const timestamp = nowIso();
+    await env.PRODUCT_IMAGES.put(key, bytes, {
+      httpMetadata: {
+        contentType: file.type,
+        cacheControl: "public, max-age=31536000, immutable"
+      }
+    });
+
+    try {
+      const order = await env.DB.prepare(
+        "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM product_images WHERE product_id = ?"
+      ).bind(productId).first();
+      await env.DB.prepare(
+        "INSERT INTO product_images (id, product_id, r2_key, alt_text, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+      ).bind(id, productId, key, altText, Number(order?.next_order || 0), timestamp).run();
+    } catch (error) {
+      await env.PRODUCT_IMAGES.delete(key);
+      throw error;
+    }
+
+    return json({
+      ok: true,
+      image: { id, alt_text: altText, sort_order: Number((await env.DB.prepare(
+        "SELECT sort_order FROM product_images WHERE id = ?"
+      ).bind(id).first())?.sort_order || 0), image_url: `/media/${id}` }
+    }, 201);
+  }
+
+  const image = await env.DB.prepare(
+    "SELECT id, r2_key FROM product_images WHERE id = ? LIMIT 1"
+  ).bind(imageMatch[1]).first();
+  if (!image) return json({ error: "Imagen no encontrada." }, 404);
+
+  await env.PRODUCT_IMAGES.delete(image.r2_key);
+  await env.DB.prepare("DELETE FROM product_images WHERE id = ?").bind(image.id).run();
+  return json({ ok: true });
+}
+
+/**
+ * Las imágenes solo se sirven públicamente si pertenecen a un producto publicado
+ * dentro de una categoría activa.
+ */
+export async function handlePublicImage(request, env, pathname) {
+  const match = pathname.match(/^\/media\/([a-f0-9-]{36})$/i);
+  if (!match) return null;
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response(null, { status: 405, headers: { "allow": "GET, HEAD", "cache-control": "no-store" } });
+  }
+  if (!env.PRODUCT_IMAGES) return new Response(null, { status: 404 });
+
+  const row = await env.DB.prepare(
+    `SELECT i.r2_key
+     FROM product_images i
+     INNER JOIN products p ON p.id = i.product_id
+     INNER JOIN categories c ON c.id = p.category_id
+     WHERE i.id = ? AND p.status = 'published' AND c.is_active = 1
+     LIMIT 1`
+  ).bind(match[1]).first();
+  if (!row) return new Response(null, { status: 404 });
+
+  const object = await env.PRODUCT_IMAGES.get(row.r2_key);
+  if (!object) return new Response(null, { status: 404 });
+  const headers = new Headers({
+    "content-type": object.httpMetadata?.contentType || "application/octet-stream",
+    "cache-control": "public, max-age=31536000, immutable",
+    "x-content-type-options": "nosniff"
+  });
+  if (object.httpMetadata?.contentDisposition) {
+    headers.set("content-disposition", object.httpMetadata.contentDisposition);
+  }
+  return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
+}
+
 export async function handlePublicProducts(request, env, pathname) {
   if (pathname !== "/api/products") return null;
   if (request.method !== "GET") {
@@ -185,7 +359,7 @@ export async function handlePublicProducts(request, env, pathname) {
   }
 
   const result = await env.DB.prepare(
-    `SELECT p.slug, p.name, p.short_description, p.description,
+    `SELECT p.id, p.slug, p.name, p.short_description, p.description,
             p.is_featured, c.name AS category_name
      FROM products p
      INNER JOIN categories c ON c.id = p.category_id
@@ -193,5 +367,31 @@ export async function handlePublicProducts(request, env, pathname) {
      ORDER BY p.is_featured DESC, p.updated_at DESC, p.name COLLATE NOCASE`
   ).all();
 
-  return json({ products: result.results || [] });
+  const products = result.results || [];
+  if (products.length === 0) return json({ products: [] });
+
+  const imagesResult = await env.DB.prepare(
+    `SELECT i.id, i.product_id, i.alt_text, i.sort_order
+     FROM product_images i
+     INNER JOIN products p ON p.id = i.product_id
+     INNER JOIN categories c ON c.id = p.category_id
+     WHERE p.status = 'published' AND c.is_active = 1
+     ORDER BY i.sort_order, i.created_at, i.id`
+  ).all();
+  const imagesByProduct = new Map();
+  for (const image of imagesResult.results || []) {
+    if (!imagesByProduct.has(image.product_id)) imagesByProduct.set(image.product_id, []);
+    imagesByProduct.get(image.product_id).push({
+      alt_text: image.alt_text || "",
+      sort_order: image.sort_order,
+      image_url: `/media/${image.id}`
+    });
+  }
+
+  return json({
+    products: products.map(({ id, ...product }) => ({
+      ...product,
+      images: imagesByProduct.get(id) || []
+    }))
+  });
 }

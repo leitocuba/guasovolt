@@ -10,6 +10,12 @@
       "/api/*"
     ]
   },
+  "r2_buckets": [
+    {
+      "binding": "PRODUCT_IMAGES",
+      "bucket_name": "guasovolt-product-images"
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

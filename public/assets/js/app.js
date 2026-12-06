@@ -53,6 +53,20 @@ function renderPublicProducts(products) {
     const card = document.createElement("article");
     card.className = "product-card";
 
+    const primaryImage = Array.isArray(product.images) ? product.images[0] : null;
+    if (primaryImage && typeof primaryImage.image_url === "string" &&
+        primaryImage.image_url.startsWith("/media/")) {
+      const image = document.createElement("img");
+      image.className = "product-card-image";
+      image.src = primaryImage.image_url;
+      image.alt = typeof primaryImage.alt_text === "string" && primaryImage.alt_text
+        ? primaryImage.alt_text
+        : product.name;
+      image.loading = "lazy";
+      image.decoding = "async";
+      card.append(image);
+    }
+
     const meta = document.createElement("div");
     meta.className = "product-card-meta";
     addProductText(meta, "span", "product-category", product.category_name);
