@@ -346,6 +346,16 @@ export async function handleProductImages(request, env, pathname) {
 
   await env.PRODUCT_IMAGES.delete(image.r2_key);
   await env.DB.prepare("DELETE FROM product_images WHERE id = ?").bind(image.id).run();
+
+  // Reindex the remaining gallery so its first image is always the primary image.
+  const remainingImages = await env.DB.prepare(
+    "SELECT id FROM product_images WHERE product_id = ? ORDER BY sort_order, created_at, id"
+  ).bind(image.product_id).all();
+  const reorderStatements = (remainingImages.results || []).map((item, index) =>
+    env.DB.prepare("UPDATE product_images SET sort_order = ? WHERE id = ?").bind(index, item.id)
+  );
+  if (reorderStatements.length) await env.DB.batch(reorderStatements);
+
   return json({ ok: true });
 }
 
