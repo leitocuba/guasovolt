@@ -199,7 +199,7 @@ async function listProductImages(env, productId) {
   ).bind(productId).all();
   return (result.results || []).map(image => ({
     ...image,
-    image_url: `/media/${image.id}`
+    image_url: `/api/admin/images/${image.id}/content`
   }));
 }
 

@@ -173,6 +173,7 @@ async function uploadApi(path, formData) {
     method: "POST",
     credentials: "same-origin",
     cache: "no-store",
+    headers: { "X-CSRF-Token": csrfToken },
     body: formData
   });
   const data = await response.json().catch(() => ({}));
@@ -343,6 +344,12 @@ function renderProductForm(product, categories, products) {
     const imageHint = document.createElement("p");
     imageHint.className = "hint";
     imageHint.textContent = "JPG, PNG o WebP · máximo 5 MB por imagen. La primera fotografía se muestra como principal.";
+    const altTextLabel = document.createElement("label");
+    altTextLabel.textContent = "Texto alternativo (opcional; se aplicará a las imágenes seleccionadas)";
+    const altTextInput = document.createElement("input");
+    altTextInput.type = "text";
+    altTextInput.maxLength = 180;
+    altTextInput.placeholder = "Describe brevemente la fotografía";
     const imageInput = document.createElement("input");
     imageInput.type = "file";
     imageInput.accept = "image/jpeg,image/png,image/webp";
@@ -353,7 +360,7 @@ function renderProductForm(product, categories, products) {
     uploadButton.textContent = "Subir fotografías";
     const gallery = document.createElement("div");
     gallery.className = "image-gallery";
-    imageSection.append(imageTitle, imageHint, imageInput, uploadButton, gallery);
+    imageSection.append(imageTitle, imageHint, altTextLabel, altTextInput, imageInput, uploadButton, gallery);
     form.append(imageSection);
 
     const refreshImages = async () => {
@@ -366,6 +373,25 @@ function renderProductForm(product, categories, products) {
         preview.src = image.image_url;
         preview.alt = image.alt_text || "Fotografía del producto";
         preview.loading = "lazy";
+        const primaryLabel = document.createElement("span");
+        primaryLabel.className = "hint";
+        primaryLabel.textContent = Number(image.sort_order) === 0 ? "Imagen principal" : "";
+        const primary = document.createElement("button");
+        primary.type = "button";
+        primary.className = "secondary";
+        primary.textContent = "Establecer como principal";
+        primary.hidden = Number(image.sort_order) === 0;
+        primary.addEventListener("click", async () => {
+          primary.disabled = true;
+          try {
+            await api(`/api/admin/images/${image.id}`, { csrf_token: csrfToken }, "PATCH");
+            await refreshImages();
+            notify("Imagen principal actualizada.", "success");
+          } catch (error) {
+            notify(error.message);
+            primary.disabled = false;
+          }
+        });
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "secondary";
@@ -382,7 +408,7 @@ function renderProductForm(product, categories, products) {
             remove.disabled = false;
           }
         });
-        item.append(preview, remove);
+        item.append(preview, primaryLabel, primary, remove);
         gallery.append(item);
       }
       if (!gallery.children.length) {
@@ -403,9 +429,11 @@ function renderProductForm(product, categories, products) {
           const data = new FormData();
           data.append("image", file);
           data.append("csrf_token", csrfToken);
+          data.append("alt_text", altTextInput.value.trim());
           await uploadApi(`/api/admin/products/${product.id}/images`, data);
         }
         imageInput.value = "";
+        altTextInput.value = "";
         await refreshImages();
         notify("Fotografías subidas correctamente.", "success");
       } catch (error) {
