@@ -120,3 +120,28 @@ h1 em { color: var(--green); font-style: normal; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+
+/* Catálogo público conectado a los productos publicados en D1. */
+.product-catalog { margin-top: clamp(2.5rem, 5vw, 4rem); }
+.product-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 1.2rem; }
+.product-heading h3 { color: var(--navy); font-size: clamp(1.35rem, 2.5vw, 1.8rem); margin: 0; }
+.catalog-status { color: var(--muted); font-size: .82rem; margin: 0; }
+.product-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.product-card { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; background: var(--white); border: 1px solid #E2EAE8; border-radius: 16px; padding: 1.35rem; box-shadow: 0 8px 24px rgba(16, 43, 53, .045); }
+.product-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-bottom: 1rem; }
+.product-category, .product-featured { display: inline-flex; align-items: center; border-radius: 999px; padding: .35rem .65rem; font-size: .66rem; font-weight: 700; letter-spacing: .035em; }
+.product-category { background: var(--mint); color: var(--navy); }
+.product-featured { background: #FFF1D9; color: #785018; }
+.product-name { color: var(--navy); font-size: 1.08rem; line-height: 1.35; margin: 0 0 .7rem; overflow-wrap: anywhere; }
+.product-description { color: var(--muted); font-size: .86rem; line-height: 1.65; margin: 0 0 1.2rem; white-space: pre-line; overflow-wrap: anywhere; }
+.product-inquiry { margin-top: auto; min-height: 42px; font-size: .8rem; }
+.product-empty { grid-column: 1 / -1; color: var(--muted); background: white; border: 1px dashed #CBD9D5; border-radius: 14px; padding: 1.2rem; line-height: 1.6; margin: 0; }
+@media (max-width: 800px) {
+  .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .product-heading { display: block; }
+  .catalog-status { margin-top: .5rem; }
+  .product-grid { grid-template-columns: 1fr; }
+}
