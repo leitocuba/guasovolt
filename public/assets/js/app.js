@@ -18,3 +18,118 @@ if (menuButton && navigation) {
 
 const year = document.querySelector("#year");
 if (year) year.textContent = String(new Date().getFullYear());
+
+
+const productList = document.querySelector("#product-list");
+const catalogStatus = document.querySelector("#catalog-status");
+
+function addProductText(parent, tagName, className, value) {
+  const element = document.createElement(tagName);
+  if (className) element.className = className;
+  element.textContent = value;
+  parent.append(element);
+  return element;
+}
+
+function renderPublicProducts(products) {
+  productList.replaceChildren();
+
+  if (products.length === 0) {
+    addProductText(
+      productList,
+      "p",
+      "product-empty",
+      "En este momento no hay productos publicados. Puedes contactar con el taller para consultar disponibilidad."
+    );
+    catalogStatus.textContent = "Catálogo actualizado.";
+    return;
+  }
+
+  for (const product of products) {
+    if (!product || typeof product.name !== "string" || typeof product.category_name !== "string") {
+      continue;
+    }
+
+    const card = document.createElement("article");
+    card.className = "product-card";
+
+    const meta = document.createElement("div");
+    meta.className = "product-card-meta";
+    addProductText(meta, "span", "product-category", product.category_name);
+
+    if (product.is_featured === 1 || product.is_featured === true) {
+      addProductText(meta, "span", "product-featured", "Destacado");
+    }
+    card.append(meta);
+
+    addProductText(card, "h4", "product-name", product.name);
+
+    const description = typeof product.short_description === "string" && product.short_description.trim()
+      ? product.short_description.trim()
+      : typeof product.description === "string"
+        ? product.description.trim()
+        : "";
+
+    if (description) {
+      addProductText(card, "p", "product-description", description);
+    }
+
+    const inquiry = document.createElement("a");
+    inquiry.className = "button button-primary product-inquiry";
+    inquiry.href = "https://wa.me/5359795044?text=" + encodeURIComponent(
+      "Hola, quisiera consultar información sobre este producto: " + product.name
+    );
+    inquiry.target = "_blank";
+    inquiry.rel = "noopener noreferrer";
+    inquiry.textContent = "Consultar por WhatsApp";
+    card.append(inquiry);
+
+    productList.append(card);
+  }
+
+  const visibleCount = productList.children.length;
+  catalogStatus.textContent = visibleCount === 1
+    ? "1 producto publicado."
+    : visibleCount + " productos publicados.";
+
+  if (visibleCount === 0) {
+    addProductText(
+      productList,
+      "p",
+      "product-empty",
+      "No se pudieron mostrar los productos. Contacta con el taller para recibir información."
+    );
+  }
+}
+
+async function loadPublicProducts() {
+  if (!productList || !catalogStatus) return;
+
+  try {
+    const response = await fetch("/api/products", {
+      method: "GET",
+      headers: { "Accept": "application/json" },
+      cache: "no-store"
+    });
+
+    if (!response.ok) throw new Error("Catalog request failed");
+
+    const data = await response.json();
+    if (!data || !Array.isArray(data.products)) {
+      throw new Error("Invalid catalog response");
+    }
+
+    renderPublicProducts(data.products);
+  } catch {
+    catalogStatus.textContent = "No fue posible cargar el catálogo en este momento.";
+    productList.replaceChildren();
+    addProductText(
+      productList,
+      "p",
+      "product-empty",
+      "Inténtalo de nuevo más tarde o contacta directamente con el taller."
+    );
+  }
+}
+
+loadPublicProducts();

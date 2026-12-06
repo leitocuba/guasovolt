@@ -172,3 +172,26 @@ export async function handleProducts(request, env, pathname) {
   if (match && request.method === "PATCH") return updateProduct(request, env, match[1]);
   return json({ error: "Método no permitido." }, 405);
 }
+
+
+/**
+ * Catálogo público: solo expone productos publicados de categorías activas.
+ * No devuelve SKU, identificadores internos, datos de auditoría ni información administrativa.
+ */
+export async function handlePublicProducts(request, env, pathname) {
+  if (pathname !== "/api/products") return null;
+  if (request.method !== "GET") {
+    return json({ error: "Método no permitido." }, 405);
+  }
+
+  const result = await env.DB.prepare(
+    `SELECT p.slug, p.name, p.short_description, p.description,
+            p.is_featured, c.name AS category_name
+     FROM products p
+     INNER JOIN categories c ON c.id = p.category_id
+     WHERE p.status = 'published' AND c.is_active = 1
+     ORDER BY p.is_featured DESC, p.updated_at DESC, p.name COLLATE NOCASE`
+  ).all();
+
+  return json({ products: result.results || [] });
+}

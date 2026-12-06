@@ -51,7 +51,7 @@
     <section id="catalogo" class="section catalog-section">
       <div class="section-heading">
         <div><p class="eyebrow">NUESTRA TIENDA</p><h2>Soluciones para tu energía</h2></div>
-        <p>Explora nuestras categorías. La disponibilidad y los precios se confirmarán al habilitar el catálogo.</p>
+        <p>Explora nuestras categorías y consulta los productos que el taller tiene publicados. Los precios y la disponibilidad se confirman directamente.</p>
       </div>
       <a class="feature-category" href="#contacto">
         <div class="feature-symbol" aria-hidden="true">ϟ</div>
@@ -65,7 +65,14 @@
         <article class="category-card"><span>⚙</span><h3>Herramientas y equipos de reparación</h3></article>
         <article class="category-card"><span>＋</span><h3>Otros productos</h3></article>
       </div>
-      <p class="catalog-note">El catálogo de productos estará disponible cuando se incorporen artículos, precios y existencias verificadas.</p>
+      <div class="product-catalog" aria-labelledby="products-heading">
+        <div class="product-heading">
+          <h3 id="products-heading">Productos disponibles</h3>
+          <p id="catalog-status" class="catalog-status" role="status" aria-live="polite">Cargando productos...</p>
+        </div>
+        <div id="product-list" class="product-grid"></div>
+      </div>
+      <p class="catalog-note">Los precios y la disponibilidad se confirman directamente con el taller antes de realizar cualquier pedido.</p>
     </section>
 
     <section id="servicio" class="service-section">
