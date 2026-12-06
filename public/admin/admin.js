@@ -244,7 +244,16 @@ function renderProductList(products, categories) {
       const featured = document.createElement("span");
       featured.className = "featured-label";
       featured.textContent = product.is_featured ? " · Destacado" : "";
-      details.append(name, meta, status, featured);
+      details.append(name);
+
+      if (product.short_description) {
+        const shortDescription = document.createElement("p");
+        shortDescription.className = "hint";
+        shortDescription.textContent = product.short_description;
+        details.append(shortDescription);
+      }
+
+      details.append(meta, status, featured);
       const edit = document.createElement("button");
       edit.type = "button";
       edit.className = "secondary edit-button";
