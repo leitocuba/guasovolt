@@ -209,14 +209,16 @@ async function listProductImages(env, productId) {
  */
 export async function handleProductImages(request, env, pathname) {
   const productMatch = pathname.match(/^\/api\/admin\/products\/([a-f0-9-]{36})\/images$/i);
+  const imageContentMatch = pathname.match(/^\/api\/admin\/images\/([a-f0-9-]{36})\/content$/i);
   const imageMatch = pathname.match(/^\/api\/admin\/images\/([a-f0-9-]{36})$/i);
-  if (!productMatch && !imageMatch) return null;
+  if (!productMatch && !imageMatch && !imageContentMatch) return null;
 
   const isUpload = Boolean(productMatch) && request.method === "POST";
   const isList = Boolean(productMatch) && request.method === "GET";
   const isDelete = Boolean(imageMatch) && request.method === "DELETE";
   const isSetPrimary = Boolean(imageMatch) && request.method === "PATCH";
-  if (!isUpload && !isList && !isDelete && !isSetPrimary) {
+  const isAdminPreview = Boolean(imageContentMatch) && request.method === "GET";
+  if (!isUpload && !isList && !isDelete && !isSetPrimary && !isAdminPreview) {
     return json({ error: "Método no permitido." }, 405);
   }
 
@@ -243,6 +245,23 @@ export async function handleProductImages(request, env, pathname) {
 
   if (!env.PRODUCT_IMAGES) {
     return json({ error: "El almacenamiento de imágenes no está configurado." }, 503);
+  }
+
+  if (isAdminPreview) {
+    const image = await env.DB.prepare(
+      "SELECT r2_key FROM product_images WHERE id = ? LIMIT 1"
+    ).bind(imageContentMatch[1]).first();
+    if (!image) return new Response(null, { status: 404 });
+    const object = await env.PRODUCT_IMAGES.get(image.r2_key);
+    if (!object) return new Response(null, { status: 404 });
+    return new Response(object.body, {
+      status: 200,
+      headers: {
+        "content-type": object.httpMetadata?.contentType || "application/octet-stream",
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff"
+      }
+    });
   }
 
   if (isList) {

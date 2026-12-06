@@ -347,6 +347,8 @@ function renderProductForm(product, categories, products) {
     const altLabel = document.createElement("label");
     altLabel.textContent = "Texto alternativo (opcional)";
     const altInput = document.createElement("input");
+    altInput.id = "product-image-alt";
+    altLabel.htmlFor = altInput.id;
     altInput.type = "text";
     altInput.maxLength = 180;
     altInput.placeholder = "Describe brevemente la fotografía";
@@ -370,7 +372,7 @@ function renderProductForm(product, categories, products) {
         const item = document.createElement("div");
         item.className = "admin-image-item";
         const preview = document.createElement("img");
-        preview.src = image.image_url;
+        preview.src = `/api/admin/images/${image.id}/content`;
         preview.alt = image.alt_text || "Fotografía del producto";
         preview.loading = "lazy";
         if (index === 0) {
