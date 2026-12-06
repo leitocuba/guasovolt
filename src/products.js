@@ -305,7 +305,7 @@ export async function handleProductImages(request, env, pathname) {
     await env.PRODUCT_IMAGES.put(key, bytes, {
       httpMetadata: {
         contentType: file.type,
-        cacheControl: "public, max-age=31536000, immutable"
+        cacheControl: "public, max-age=3600"
       }
     });
 
@@ -375,7 +375,7 @@ export async function handlePublicImage(request, env, pathname) {
   if (!object) return new Response(null, { status: 404 });
   const headers = new Headers({
     "content-type": object.httpMetadata?.contentType || "application/octet-stream",
-    "cache-control": "public, max-age=31536000, immutable",
+    "cache-control": "public, max-age=3600",
     "x-content-type-options": "nosniff"
   });
   if (object.httpMetadata?.contentDisposition) {
