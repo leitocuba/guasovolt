@@ -1,5 +1,5 @@
 import { handleAuth } from "./auth.js";
-import { handleProducts } from "./products.js";
+import { handleProducts, handlePublicProducts } from "./products.js";
 
 /**
  * Cabeceras HTTP de seguridad comunes para API y archivos estáticos.
@@ -71,6 +71,25 @@ export default {
         });
         return withSecurityHeaders(Response.json(
           { error: "Error interno al gestionar productos.", error_id: diagnosticId },
+          { status: 500, headers: { "cache-control": "no-store" } }
+        ));
+      }
+    }
+
+    if (url.pathname === "/api/products") {
+      try {
+        const response = await handlePublicProducts(request, env, url.pathname);
+        if (response) return withSecurityHeaders(response);
+      } catch (error) {
+        const diagnosticId = request.headers.get("cf-ray") || "unavailable";
+        console.error("[GuasoVolt public catalog diagnostic]", {
+          diagnosticId,
+          method: request.method,
+          path: url.pathname,
+          errorName: error instanceof Error ? error.name : "UnknownError"
+        });
+        return withSecurityHeaders(Response.json(
+          { error: "No fue posible cargar el catálogo.", error_id: diagnosticId },
           { status: 500, headers: { "cache-control": "no-store" } }
         ));
       }
