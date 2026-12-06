@@ -173,6 +173,7 @@ async function uploadApi(path, formData) {
     method: "POST",
     credentials: "same-origin",
     cache: "no-store",
+    headers: { "X-CSRF-Token": csrfToken },
     body: formData
   });
   const data = await response.json().catch(() => ({}));
@@ -402,13 +403,13 @@ function renderProductForm(product, categories, products) {
         for (const file of selected) {
           const data = new FormData();
           data.append("image", file);
-          data.append("csrf_token", csrfToken);
           await uploadApi(`/api/admin/products/${product.id}/images`, data);
         }
         imageInput.value = "";
         await refreshImages();
         notify("Fotografías subidas correctamente.", "success");
       } catch (error) {
+        await refreshImages().catch(() => {});
         notify(error.message);
       } finally {
         uploadButton.disabled = false;

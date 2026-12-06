@@ -225,18 +225,24 @@ export async function handleProductImages(request, env, pathname) {
 
   let form = null;
   let body = null;
-  if (isUpload) {
-    form = await request.formData().catch(() => null);
-    if (!form) return json({ error: "Formulario de imagen no válido." }, 400);
-  } else if (isDelete) {
+  if (isDelete) {
     body = await request.json().catch(() => null);
   }
 
   const authorization = await authorizeAdmin(request, env, {
     write: isUpload || isDelete,
-    csrfToken: isUpload ? form.get("csrf_token") : body?.csrf_token
+    csrfToken: isUpload ? request.headers.get("X-CSRF-Token") : body?.csrf_token
   });
   if (authorization instanceof Response) return authorization;
+
+  if (isUpload) {
+    const contentLength = Number(request.headers.get("Content-Length") || 0);
+    if (contentLength > MAX_PRODUCT_IMAGE_BYTES + 65536) {
+      return json({ error: "La solicitud supera el tamaño permitido para una imagen." }, 413);
+    }
+    form = await request.formData().catch(() => null);
+    if (!form) return json({ error: "Formulario de imagen no válido." }, 400);
+  }
 
   if (!env.PRODUCT_IMAGES) {
     return json({ error: "El almacenamiento de imágenes no está configurado." }, 503);
