@@ -1,5 +1,5 @@
 import { handleAuth } from "./auth.js";
-import { handleProducts, handlePublicProducts, handleProductImages, handlePublicImage } from "./products.js";
+import { handleProducts, handlePublicProducts, handlePublicProductDetail, handleProductImages, handlePublicImage } from "./products.js";
 import { handleServiceCases, handlePublicServiceRequests } from "./service-cases.js";
 import { handleTechnicians } from "./technicians.js";
 
@@ -131,6 +131,23 @@ export default {
       }
     }
 
+    if (url.pathname.startsWith("/api/products/")) {
+      try {
+        const response = await handlePublicProductDetail(request, env, url.pathname);
+        if (response) return withSecurityHeaders(response);
+      } catch (error) {
+        const diagnosticId = request.headers.get("cf-ray") || "unavailable";
+        console.error("[GuasoVolt public product detail diagnostic]", {
+          diagnosticId, method: request.method, path: url.pathname,
+          errorName: error instanceof Error ? error.name : "UnknownError"
+        });
+        return withSecurityHeaders(Response.json(
+          { error: "No fue posible cargar el producto.", error_id: diagnosticId },
+          { status: 500, headers: { "cache-control": "no-store" } }
+        ));
+      }
+    }
+
     if (url.pathname === "/api/products") {
       try {
         const response = await handlePublicProducts(request, env, url.pathname);
@@ -193,6 +210,14 @@ export default {
         { error: "Endpoint no implementado" },
         { status: 404 }
       ));
+    }
+
+    const productPageMatch = url.pathname.match(/^\/productos\/[a-z0-9-]{1,100}\/?$/i);
+    if (productPageMatch && (request.method === "GET" || request.method === "HEAD")) {
+      const assetUrl = new URL(request.url);
+      assetUrl.pathname = "/producto.html";
+      const assetRequest = new Request(assetUrl, request);
+      return withSecurityHeaders(await env.ASSETS.fetch(assetRequest));
     }
 
     const assetResponse = await env.ASSETS.fetch(request);
