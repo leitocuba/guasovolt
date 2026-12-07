@@ -52,9 +52,10 @@ function makeCaseNumber() {
 }
 
 async function findOrCreateCustomer(db, name, phone, timestamp) {
+  const normalizedPhone = phone.replace(/^\\+/, "");
   const existing = await db.prepare(
     "SELECT id FROM customers WHERE phone_normalized = ? ORDER BY created_at LIMIT 1"
-  ).bind(phone).first();
+  ).bind(normalizedPhone).first();
   if (existing) {
     await db.prepare("UPDATE customers SET full_name = ?, phone = ?, updated_at = ? WHERE id = ?")
       .bind(name, phone, timestamp, existing.id).run();
@@ -63,7 +64,7 @@ async function findOrCreateCustomer(db, name, phone, timestamp) {
   const id = crypto.randomUUID();
   await db.prepare(
     "INSERT INTO customers (id, full_name, phone, phone_normalized, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(id, name, phone, phone, timestamp, timestamp).run();
+  ).bind(id, name, phone, normalizedPhone, timestamp, timestamp).run();
   return id;
 }
 
@@ -90,7 +91,7 @@ async function createPublicRequest(request, env) {
   }
   // Campo trampa para bots; no se revela al usuario si fue activado.
   if (typeof body.website === "string" && body.website.trim()) {
-    return json({ ok: true, message: "Solicitud recibida." }, 201);
+    return json({ ok: true, case_number: makeCaseNumber(), message: "Solicitud recibida." }, 201);
   }
   if (body.consent !== true) return json({ error: "Debes aceptar el aviso de privacidad para enviar la solicitud." }, 400);
 
