@@ -132,6 +132,35 @@
         el("span", "hint", cases.length + " expedientes cargados · máximo 200"));
       list.append(caption);
     }
+    const quickTransitions = {
+      requested: { status: "received", label: "Registrar recepción", note: "Equipo recibido físicamente en el taller.", confirm: "¿Confirmas que el equipo ya fue recibido físicamente en el taller?" },
+      received: { status: "diagnosing", label: "Iniciar diagnóstico", note: "Se inicia la revisión técnica del equipo.", confirm: "¿Iniciar el diagnóstico técnico de este equipo?" },
+      approved: { status: "in_progress", label: "Iniciar reparación", note: "Se inicia el trabajo de reparación autorizado.", confirm: "¿Confirmas que el cliente aprobó el presupuesto y que comienza la reparación?" },
+      in_progress: { status: "ready", label: "Marcar listo", note: "Trabajo finalizado; equipo listo para entregar.", confirm: "¿Confirmas que el trabajo terminó y el equipo está listo para entregar?" },
+      ready: { status: "delivered", label: "Registrar entrega", note: "Equipo entregado al cliente.", confirm: "¿Confirmas que el equipo fue entregado al cliente? Esta acción cierra el expediente." }
+    };
+    async function quickAdvance(item, button) {
+      const action = quickTransitions[item.status];
+      if (!action || !window.confirm(action.confirm)) return;
+      button.disabled = true;
+      try {
+        const data = await api("/api/admin/service-cases/" + item.id, csrfToken);
+        const current = data.service_case;
+        await api("/api/admin/service-cases/" + item.id, csrfToken, {
+          diagnosis: current.diagnosis || "",
+          proposed_work: current.proposed_work || "",
+          estimate_note: current.estimate_note || "",
+          status: action.status,
+          customer_approved: false,
+          note: action.note
+        }, "PATCH");
+        notify("Expediente " + item.case_number + ": " + (labels[action.status] || action.status) + ".", "success");
+        await load();
+      } catch (error) {
+        notify(error.message);
+        button.disabled = false;
+      }
+    }
     async function load() {
       clearMessage();
       list.replaceChildren(el("p", "hint", "Cargando expedientes…"));
@@ -172,6 +201,13 @@
           open.addEventListener("click", () => detail(item.id));
           const side = el("div", "service-case-side");
           side.append(open);
+          const quick = quickTransitions[item.status];
+          if (quick) {
+            const advance = el("button", "secondary service-quick-action", quick.label);
+            advance.type = "button";
+            advance.addEventListener("click", () => quickAdvance(item, advance));
+            side.append(advance);
+          }
           card.append(info, side);
           list.append(card);
         }
