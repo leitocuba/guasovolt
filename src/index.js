@@ -1,5 +1,5 @@
 import { handleAuth } from "./auth.js";
-import { handleProducts, handlePublicProducts } from "./products.js";
+import { handleProducts, handlePublicProducts, handleProductImages, handlePublicImage } from "./products.js";
 
 /**
  * Cabeceras HTTP de seguridad comunes para API y archivos estáticos.
@@ -59,6 +59,8 @@ export default {
 
     if (url.pathname.startsWith("/api/admin/")) {
       try {
+        const imageResponse = await handleProductImages(request, env, url.pathname);
+        if (imageResponse) return withSecurityHeaders(imageResponse);
         const response = await handleProducts(request, env, url.pathname);
         if (response) return withSecurityHeaders(response);
       } catch (error) {
@@ -92,6 +94,26 @@ export default {
           { error: "No fue posible cargar el catálogo.", error_id: diagnosticId },
           { status: 500, headers: { "cache-control": "no-store" } }
         ));
+      }
+    }
+
+    if (url.pathname.startsWith("/media/")) {
+      try {
+        const response = await handlePublicImage(request, env, url.pathname);
+        if (response) return withSecurityHeaders(response);
+        return withSecurityHeaders(new Response(null, { status: 404 }));
+      } catch (error) {
+        const diagnosticId = request.headers.get("cf-ray") || "unavailable";
+        console.error("[GuasoVolt public image diagnostic]", {
+          diagnosticId,
+          method: request.method,
+          path: url.pathname,
+          errorName: error instanceof Error ? error.name : "UnknownError"
+        });
+        return withSecurityHeaders(new Response(null, {
+          status: 500,
+          headers: { "cache-control": "no-store" }
+        }));
       }
     }
 

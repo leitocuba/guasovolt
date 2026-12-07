@@ -28,3 +28,12 @@
 .logout-button{display:block;margin:22px 0 0 auto}
 button:disabled{opacity:.6;cursor:wait}
 @media(max-width:560px){.admin-toolbar{align-items:stretch;flex-direction:column}.product-item{align-items:flex-start;flex-direction:column}.edit-button{width:100%}.form-actions{flex-direction:column}}
+
+.image-manager{margin:14px 0;padding:16px;border:1px solid #E1E9E6;border-radius:12px;background:#F8FAF9}
+.image-manager h3{margin:0 0 6px;color:var(--navy);font-size:16px}
+.image-manager input[type=file]{height:auto;padding:10px;background:#fff}
+.image-manager>button{width:100%}
+.image-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:14px}
+.admin-image-item{min-width:0;display:grid;gap:6px}
+.admin-image-item img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border:1px solid #DDE6E3;border-radius:9px;background:#fff}
+.admin-image-item button{min-height:36px;margin:0;padding:0 10px;font-size:12px}

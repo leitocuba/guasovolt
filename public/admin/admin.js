@@ -168,6 +168,18 @@ function renderCodeStep() {
     } catch (error) { notify(error.message); }
   });
 }
+async function uploadApi(path, formData) {
+  const response = await fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "X-CSRF-Token": csrfToken },
+    body: formData
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "No se pudo subir la imagen.");
+  return data;
+}
 function addField(form, labelText, name, type = "text", value = "") {
   const label = document.createElement("label");
   label.htmlFor = `product-${name}`;
@@ -323,6 +335,129 @@ function renderProductForm(product, categories, products) {
   featured.checked = Boolean(product?.is_featured);
   featuredLabel.append(featured, document.createTextNode(" Marcar como destacado"));
   form.append(featuredLabel);
+
+  if (product) {
+    const imageSection = document.createElement("section");
+    imageSection.className = "image-manager";
+    const imageTitle = document.createElement("h3");
+    imageTitle.textContent = "Fotografías del producto";
+    const imageHint = document.createElement("p");
+    imageHint.className = "hint";
+    imageHint.textContent = "JPG, PNG o WebP · máximo 5 MB por imagen. La primera fotografía se muestra como principal.";
+    const altTextLabel = document.createElement("label");
+    altTextLabel.textContent = "Texto alternativo (opcional; se aplicará a las imágenes seleccionadas)";
+    const altTextInput = document.createElement("input");
+    altTextInput.type = "text";
+    altTextInput.maxLength = 180;
+    altTextInput.placeholder = "Describe brevemente la fotografía";
+    const imageInput = document.createElement("input");
+    imageInput.type = "file";
+    imageInput.accept = "image/jpeg,image/png,image/webp";
+    imageInput.multiple = true;
+    imageInput.setAttribute("aria-label", "Seleccionar fotografías del producto");
+    const uploadButton = document.createElement("button");
+    uploadButton.type = "button";
+    uploadButton.textContent = "Subir fotografías";
+    const gallery = document.createElement("div");
+    gallery.className = "image-gallery";
+    imageSection.append(imageTitle, imageHint, altTextLabel, altTextInput, imageInput, uploadButton, gallery);
+    form.append(imageSection);
+
+    const refreshImages = async () => {
+      const data = await api(`/api/admin/products/${product.id}/images`, undefined, "GET");
+      gallery.replaceChildren();
+      for (const image of data.images || []) {
+        const item = document.createElement("div");
+        item.className = "admin-image-item";
+        const preview = document.createElement("img");
+        preview.src = image.image_url;
+        preview.alt = image.alt_text || "Fotografía del producto";
+        preview.loading = "lazy";
+        const primaryLabel = document.createElement("span");
+        primaryLabel.className = "hint";
+        primaryLabel.textContent = Number(image.sort_order) === 0 ? "Imagen principal" : "";
+        const primary = document.createElement("button");
+        primary.type = "button";
+        primary.className = "secondary";
+        primary.textContent = "Establecer como principal";
+        primary.hidden = Number(image.sort_order) === 0;
+        primary.addEventListener("click", async () => {
+          primary.disabled = true;
+          try {
+            await api(`/api/admin/images/${image.id}`, { csrf_token: csrfToken }, "PATCH");
+            await refreshImages();
+            notify("Imagen principal actualizada.", "success");
+          } catch (error) {
+            notify(error.message);
+            primary.disabled = false;
+          }
+        });
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "secondary";
+        remove.textContent = "Eliminar";
+        remove.addEventListener("click", async () => {
+          if (!window.confirm("¿Eliminar esta fotografía?")) return;
+          remove.disabled = true;
+          try {
+            await api(`/api/admin/images/${image.id}`, { csrf_token: csrfToken }, "DELETE");
+            await refreshImages();
+            notify("Fotografía eliminada.", "success");
+          } catch (error) {
+            notify(error.message);
+            remove.disabled = false;
+          }
+        });
+        item.append(preview, primaryLabel, primary, remove);
+        gallery.append(item);
+      }
+      if (!gallery.children.length) {
+        const empty = document.createElement("p");
+        empty.className = "hint";
+        empty.textContent = "Este producto todavía no tiene fotografías.";
+        gallery.append(empty);
+      }
+    };
+
+    uploadButton.addEventListener("click", async () => {
+      const selected = Array.from(imageInput.files || []);
+      if (!selected.length) return notify("Selecciona al menos una fotografía.");
+      uploadButton.disabled = true;
+      uploadButton.textContent = "Subiendo…";
+      let uploaded = 0;
+      try {
+        for (const file of selected) {
+          const data = new FormData();
+          data.append("image", file);
+          data.append("csrf_token", csrfToken);
+          data.append("alt_text", altTextInput.value.trim());
+          await uploadApi(`/api/admin/products/${product.id}/images`, data);
+          uploaded += 1;
+        }
+        imageInput.value = "";
+        altTextInput.value = "";
+        await refreshImages();
+        notify("Fotografías subidas correctamente.", "success");
+      } catch (error) {
+        if (uploaded > 0) {
+          imageInput.value = "";
+          altTextInput.value = "";
+          try {
+            await refreshImages();
+            notify(`Se subieron ${uploaded} fotografía(s), pero otra(s) no pudieron subirse: ${error.message}`);
+          } catch {
+            notify(`Se subieron ${uploaded} fotografía(s). No se pudo actualizar la galería; vuelve a abrir el producto para verlas.`);
+          }
+        } else {
+          notify(error.message);
+        }
+      } finally {
+        uploadButton.disabled = false;
+        uploadButton.textContent = "Subir fotografías";
+      }
+    });
+    refreshImages().catch(error => notify(error.message));
+  }
 
   const actions = document.createElement("div");
   actions.className = "form-actions";

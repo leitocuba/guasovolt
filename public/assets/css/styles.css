@@ -145,3 +145,5 @@ h1 em { color: var(--green); font-style: normal; }
   .catalog-status { margin-top: .5rem; }
   .product-grid { grid-template-columns: 1fr; }
 }
+
+.product-card-image{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#F5F7F8;border-radius:11px;margin:0 0 1rem}
