@@ -147,3 +147,13 @@ h1 em { color: var(--green); font-style: normal; }
 }
 
 .product-card-image{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#F5F7F8;border-radius:11px;margin:0 0 1rem}
+
+
+/* Información comercial de las tarjetas del catálogo. */
+.product-prices { display: grid; gap: .25rem; margin: 0 0 .75rem; }
+.product-price { color: var(--navy); font-size: 1.05rem; font-weight: 800; margin: 0; }
+.product-availability { display: inline-flex; align-items: center; border-radius: 999px; padding: .4rem .7rem; margin: 0 0 1rem; font-size: .72rem; font-weight: 700; }
+.availability-available { background: #E3F5EC; color: #17613D; }
+.availability-out_of_stock { background: #FCE8E7; color: #8A2925; }
+.availability-consult { background: #FFF1D9; color: #785018; }
+.product-inquiry { margin-top: auto; }

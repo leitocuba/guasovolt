@@ -265,6 +265,20 @@ function renderProductList(products, categories) {
         details.append(shortDescription);
       }
 
+      const commercial = document.createElement("p");
+      commercial.className = "hint";
+      const priceEntries = Object.entries(product.prices || {});
+      const priceText = priceEntries.length
+        ? priceEntries.map(([currency, amount]) => `${amount} ${currency}`).join(" · ")
+        : "Precio: consultar";
+      const availabilityText = ({
+        available: "Disponible",
+        out_of_stock: "Agotado",
+        consult: "Consultar disponibilidad"
+      })[product.availability] || "Consultar disponibilidad";
+      commercial.textContent = `${priceText} · ${availabilityText}`;
+      details.append(commercial);
+
       details.append(meta, status, featured);
       const edit = document.createElement("button");
       edit.type = "button";
@@ -322,7 +336,29 @@ function renderProductForm(product, categories, products) {
   addField(form, "SKU (opcional)", "sku", "text", product?.sku || "").maxLength = 80;
   addField(form, "Descripción breve", "short_description", "textarea", product?.short_description || "").maxLength = 300;
   addField(form, "Descripción", "description", "textarea", product?.description || "").maxLength = 10000;
-  addSelect(form, "Estado", "status", [
+
+  const commercialHeading = document.createElement("h3");
+  commercialHeading.textContent = "Precio y disponibilidad";
+  form.append(commercialHeading);
+  const commercialHint = document.createElement("p");
+  commercialHint.className = "hint";
+  commercialHint.textContent = "Puedes indicar precios en una o varias monedas. Deja vacío lo que no quieras publicar.";
+  form.append(commercialHint);
+  const cupPrice = addField(form, "Precio en CUP (opcional)", "price_cup", "number", product?.prices?.CUP || "");
+  const usdPrice = addField(form, "Precio en USD (opcional)", "price_usd", "number", product?.prices?.USD || "");
+  const usdtPrice = addField(form, "Precio en USDT (opcional)", "price_usdt", "number", product?.prices?.USDT || "");
+  for (const field of [cupPrice, usdPrice, usdtPrice]) {
+    field.min = "0.01";
+    field.step = "0.01";
+    field.inputMode = "decimal";
+  }
+  addSelect(form, "Disponibilidad comercial", "availability", [
+    { value: "available", label: "Disponible" },
+    { value: "out_of_stock", label: "Agotado" },
+    { value: "consult", label: "Consultar disponibilidad" }
+  ], product?.availability || "consult");
+
+  addSelect(form, "Estado de publicación", "status", [
     { value: "draft", label: "Borrador" },
     { value: "published", label: "Publicado" },
     { value: "hidden", label: "Oculto" }
@@ -485,6 +521,12 @@ function renderProductForm(product, categories, products) {
       short_description: form.querySelector('[name="short_description"]').value,
       description: form.querySelector('[name="description"]').value,
       status: form.querySelector('[name="status"]').value,
+      availability: form.querySelector('[name="availability"]').value,
+      prices: {
+        CUP: form.querySelector('[name="price_cup"]').value.trim(),
+        USD: form.querySelector('[name="price_usd"]').value.trim(),
+        USDT: form.querySelector('[name="price_usdt"]').value.trim()
+      },
       is_featured: form.querySelector('[name="is_featured"]').checked,
       csrf_token: csrfToken
     };

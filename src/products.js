@@ -10,6 +10,32 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 
 const nowIso = () => new Date().toISOString();
 const validStatuses = new Set(["draft", "published", "hidden"]);
+const validAvailability = new Set(["available", "out_of_stock", "consult"]);
+const validCurrencies = new Set(["CUP", "USD", "USDT"]);
+
+function parsePrices(value) {
+  if (value === undefined || value === null) return [];
+  if (typeof value !== "object" || Array.isArray(value)) throw new Error("Los precios no son válidos.");
+  const prices = [];
+  for (const currency of validCurrencies) {
+    const raw = value[currency];
+    if (raw === undefined || raw === null || String(raw).trim() === "") continue;
+    if (typeof raw !== "string" && typeof raw !== "number") throw new Error("El precio no es válido.");
+    const normalized = String(raw).trim().replace(",", ".");
+    if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(normalized)) {
+      throw new Error(`El precio en ${currency} debe ser un número positivo con hasta dos decimales.`);
+    }
+    const amountMinor = Math.round(Number(normalized) * 100);
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+      throw new Error(`El precio en ${currency} debe ser mayor que cero.`);
+    }
+    prices.push({ currency, amount_minor: amountMinor });
+  }
+  for (const key of Object.keys(value)) {
+    if (!validCurrencies.has(key)) throw new Error("Se recibió una moneda no admitida.");
+  }
+  return prices;
+}
 
 function cleanText(value, maxLength, field, { optional = false } = {}) {
   if (value === undefined || value === null) {
@@ -49,20 +75,33 @@ async function listCategories(env) {
 async function listProducts(env) {
   const result = await env.DB.prepare(
     `SELECT p.id, p.category_id, c.name AS category_name, p.sku, p.slug,
-            p.name, p.short_description, p.description, p.status,
+            p.name, p.short_description, p.description, p.status, p.availability,
             p.is_featured, p.created_at, p.updated_at
      FROM products p
      JOIN categories c ON c.id = p.category_id
      ORDER BY p.updated_at DESC, p.name COLLATE NOCASE`
   ).all();
-  return result.results || [];
+  const products = result.results || [];
+  if (!products.length) return [];
+  const pricesResult = await env.DB.prepare(
+    "SELECT product_id, currency, amount_minor FROM product_prices WHERE is_active = 1 ORDER BY currency"
+  ).all();
+  const pricesByProduct = new Map();
+  for (const price of pricesResult.results || []) {
+    if (!pricesByProduct.has(price.product_id)) pricesByProduct.set(price.product_id, {});
+    pricesByProduct.get(price.product_id)[price.currency] = (price.amount_minor / 100).toFixed(2);
+  }
+  return products.map(product => ({
+    ...product,
+    prices: pricesByProduct.get(product.id) || {}
+  }));
 }
 
 async function createProduct(request, env, session) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "Datos del producto no válidos." }, 400);
 
-  let name, categoryId, sku, shortDescription, description, status, featured;
+  let name, categoryId, sku, shortDescription, description, status, featured, availability, prices;
   try {
     name = cleanText(body.name, 180, "nombre");
     categoryId = cleanText(body.category_id, 80, "categoría");
@@ -73,6 +112,9 @@ async function createProduct(request, env, session) {
     if (!validStatuses.has(status)) throw new Error("El estado del producto no es válido.");
     featured = body.is_featured === true ? 1 : body.is_featured === false || body.is_featured === undefined ? 0 : null;
     if (featured === null) throw new Error("La condición de destacado no es válida.");
+    availability = body.availability === undefined ? "consult" : body.availability;
+    if (!validAvailability.has(availability)) throw new Error("La disponibilidad no es válida.");
+    prices = parsePrices(body.prices);
   } catch (error) {
     return json({ error: error.message }, 400);
   }
@@ -86,13 +128,21 @@ async function createProduct(request, env, session) {
   const slug = await uniqueSlug(env.DB, name, id);
   const timestamp = nowIso();
   try {
-    await env.DB.prepare(
-      `INSERT INTO products
-       (id, category_id, sku, slug, name, short_description, description, status,
-        is_featured, created_at, updated_at, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(id, categoryId, sku, slug, name, shortDescription, description,
-      status, featured, timestamp, timestamp, session.admin_user_id).run();
+    await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO products
+           (id, category_id, sku, slug, name, short_description, description, status,
+            availability, is_featured, created_at, updated_at, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(id, categoryId, sku, slug, name, shortDescription, description,
+          status, availability, featured, timestamp, timestamp, session.admin_user_id),
+        env.DB.prepare("UPDATE product_prices SET is_active = 0, updated_at = ? WHERE product_id = ?")
+          .bind(timestamp, id),
+        ...prices.map(price => env.DB.prepare(
+          `INSERT INTO product_prices (id, product_id, currency, amount_minor, is_active, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 1, ?, ?)`
+        ).bind(crypto.randomUUID(), id, price.currency, price.amount_minor, timestamp, timestamp))
+      ]);
   } catch (error) {
     if (String(error).includes("UNIQUE")) return json({ error: "El SKU o el identificador público ya está en uso. Revisa los datos e inténtalo de nuevo." }, 409);
     throw error;
@@ -107,7 +157,7 @@ async function updateProduct(request, env, productId) {
   const current = await env.DB.prepare("SELECT * FROM products WHERE id = ? LIMIT 1").bind(productId).first();
   if (!current) return json({ error: "Producto no encontrado." }, 404);
 
-  let categoryId, sku, name, shortDescription, description, status, featured;
+  let categoryId, sku, name, shortDescription, description, status, featured, availability, prices;
   try {
     name = cleanText(body.name, 180, "nombre");
     categoryId = cleanText(body.category_id, 80, "categoría");
@@ -118,6 +168,9 @@ async function updateProduct(request, env, productId) {
     if (!validStatuses.has(status)) throw new Error("El estado del producto no es válido.");
     featured = body.is_featured === true ? 1 : body.is_featured === false ? 0 : null;
     if (featured === null) throw new Error("La condición de destacado no es válida.");
+    availability = body.availability === undefined ? (current.availability || "consult") : body.availability;
+    if (!validAvailability.has(availability)) throw new Error("La disponibilidad no es válida.");
+    prices = body.prices === undefined ? null : parsePrices(body.prices);
   } catch (error) {
     return json({ error: error.message }, 400);
   }
@@ -130,12 +183,30 @@ async function updateProduct(request, env, productId) {
   const slug = name === current.name ? current.slug : await uniqueSlug(env.DB, name, productId);
   const timestamp = nowIso();
   try {
-    await env.DB.prepare(
-      `UPDATE products
-       SET category_id = ?, sku = ?, slug = ?, name = ?, short_description = ?, description = ?,
-           status = ?, is_featured = ?, updated_at = ?
-       WHERE id = ?`
-    ).bind(categoryId, sku, slug, name, shortDescription, description, status, featured, timestamp, productId).run();
+    const statements = [
+      env.DB.prepare(
+        `UPDATE products
+         SET category_id = ?, sku = ?, slug = ?, name = ?, short_description = ?, description = ?,
+             status = ?, availability = ?, is_featured = ?, updated_at = ?
+         WHERE id = ?`
+      ).bind(categoryId, sku, slug, name, shortDescription, description,
+        status, availability, featured, timestamp, productId)
+    ];
+    if (prices !== null) {
+      statements.push(
+        env.DB.prepare("UPDATE product_prices SET is_active = 0, updated_at = ? WHERE product_id = ?")
+          .bind(timestamp, productId),
+        ...prices.map(price => env.DB.prepare(
+          `INSERT INTO product_prices (id, product_id, currency, amount_minor, is_active, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 1, ?, ?)
+           ON CONFLICT(product_id, currency) DO UPDATE SET
+             amount_minor = excluded.amount_minor,
+             is_active = 1,
+             updated_at = excluded.updated_at`
+        ).bind(crypto.randomUUID(), productId, price.currency, price.amount_minor, timestamp, timestamp))
+      );
+    }
+    await env.DB.batch(statements);
   } catch (error) {
     if (String(error).includes("UNIQUE")) return json({ error: "El SKU o el identificador público ya está en uso. Revisa los datos e inténtalo de nuevo." }, 409);
     throw error;
@@ -406,7 +477,7 @@ export async function handlePublicProducts(request, env, pathname) {
 
   const result = await env.DB.prepare(
     `SELECT p.id, p.slug, p.name, p.short_description, p.description,
-            p.is_featured, c.name AS category_name
+            p.is_featured, p.availability, c.name AS category_name
      FROM products p
      INNER JOIN categories c ON c.id = p.category_id
      WHERE p.status = 'published' AND c.is_active = 1
@@ -415,6 +486,18 @@ export async function handlePublicProducts(request, env, pathname) {
 
   const products = result.results || [];
   if (products.length === 0) return json({ products: [] });
+
+  const pricesResult = await env.DB.prepare(
+    "SELECT product_id, currency, amount_minor FROM product_prices WHERE is_active = 1 ORDER BY currency"
+  ).all();
+  const pricesByProduct = new Map();
+  for (const price of pricesResult.results || []) {
+    if (!pricesByProduct.has(price.product_id)) pricesByProduct.set(price.product_id, []);
+    pricesByProduct.get(price.product_id).push({
+      currency: price.currency,
+      amount: (price.amount_minor / 100).toFixed(2)
+    });
+  }
 
   const imagesResult = await env.DB.prepare(
     `SELECT i.id, i.product_id, i.alt_text, i.sort_order
@@ -437,6 +520,7 @@ export async function handlePublicProducts(request, env, pathname) {
   return json({
     products: products.map(({ id, ...product }) => ({
       ...product,
+      prices: pricesByProduct.get(id) || [],
       images: imagesByProduct.get(id) || []
     }))
   });

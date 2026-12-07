@@ -88,6 +88,26 @@ function renderPublicProducts(products) {
       addProductText(card, "p", "product-description", description);
     }
 
+    const prices = Array.isArray(product.prices) ? product.prices : [];
+    if (prices.length) {
+      const priceList = document.createElement("div");
+      priceList.className = "product-prices";
+      for (const price of prices) {
+        if (!price || !["CUP", "USD", "USDT"].includes(price.currency) ||
+            typeof price.amount !== "string") continue;
+        addProductText(priceList, "p", "product-price", `${price.amount} ${price.currency}`);
+      }
+      if (priceList.children.length) card.append(priceList);
+    }
+
+    const availabilityLabels = {
+      available: "Disponible",
+      out_of_stock: "Agotado",
+      consult: "Consultar disponibilidad"
+    };
+    const availability = availabilityLabels[product.availability] || availabilityLabels.consult;
+    addProductText(card, "span", `product-availability availability-${product.availability || "consult"}`, availability);
+
     const inquiry = document.createElement("a");
     inquiry.className = "button button-primary product-inquiry";
     inquiry.href = "https://wa.me/5359795044?text=" + encodeURIComponent(
