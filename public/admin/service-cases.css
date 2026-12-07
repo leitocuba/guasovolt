@@ -130,3 +130,7 @@
  .service-case-form,.service-case-detail{padding:18px}
  .service-case-meta{display:grid;gap:4px}
 }
+
+.service-case-side{flex-direction:column;align-items:stretch;gap:10px;min-width:170px}
+.service-case-side .service-quick-action{margin:0;background:#E8F0ED;color:#1B5E4A}
+@media(max-width:620px){.service-case-side{min-width:0}}
