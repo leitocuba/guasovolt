@@ -525,3 +525,48 @@ export async function handlePublicProducts(request, env, pathname) {
     }))
   });
 }
+
+
+/** Consulta pública de un único producto publicado por su slug. */
+export async function handlePublicProductDetail(request, env, pathname) {
+  const match = pathname.match(/^\/api\/products\/([a-z0-9-]{1,100})\/?$/i);
+  if (!match) return null;
+  if (request.method !== "GET") return json({ error: "Método no permitido." }, 405);
+
+  const product = await env.DB.prepare(
+    `SELECT p.slug, p.name, p.short_description, p.description, p.availability,
+            c.name AS category_name
+     FROM products p
+     INNER JOIN categories c ON c.id = p.category_id
+     WHERE p.slug = ? AND p.status = 'published' AND c.is_active = 1
+     LIMIT 1`
+  ).bind(match[1]).first();
+  if (!product) return json({ error: "Producto no encontrado." }, 404);
+
+  const [pricesResult, imagesResult] = await Promise.all([
+    env.DB.prepare(
+      "SELECT currency, amount_minor FROM product_prices WHERE product_id = (SELECT id FROM products WHERE slug = ?) AND is_active = 1 ORDER BY currency"
+    ).bind(match[1]).all(),
+    env.DB.prepare(
+      `SELECT i.alt_text, i.sort_order, i.id
+       FROM product_images i
+       INNER JOIN products p ON p.id = i.product_id
+       INNER JOIN categories c ON c.id = p.category_id
+       WHERE p.slug = ? AND p.status = 'published' AND c.is_active = 1
+       ORDER BY i.sort_order, i.created_at, i.id`
+    ).bind(match[1]).all()
+  ]);
+
+  return json({ product: {
+    ...product,
+    prices: (pricesResult.results || []).map(price => ({
+      currency: price.currency,
+      amount: (price.amount_minor / 100).toFixed(2)
+    })),
+    images: (imagesResult.results || []).map(image => ({
+      alt_text: image.alt_text || "",
+      sort_order: image.sort_order,
+      image_url: `/media/${image.id}`
+    }))
+  } });
+}
