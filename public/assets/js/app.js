@@ -6,11 +6,13 @@ if (menuButton && navigation) {
     const isOpen = menuButton.getAttribute("aria-expanded") === "true";
     menuButton.setAttribute("aria-expanded", String(!isOpen));
     navigation.classList.toggle("is-open", !isOpen);
+    menuButton.setAttribute("aria-label", isOpen ? "Abrir menú" : "Cerrar menú");
   });
 
   navigation.querySelectorAll("a").forEach((link) => {
     link.addEventListener("click", () => {
       menuButton.setAttribute("aria-expanded", "false");
+      menuButton.setAttribute("aria-label", "Abrir menú");
       navigation.classList.remove("is-open");
     });
   });
@@ -19,9 +21,9 @@ if (menuButton && navigation) {
 const year = document.querySelector("#year");
 if (year) year.textContent = String(new Date().getFullYear());
 
-
 const productList = document.querySelector("#product-list");
 const catalogStatus = document.querySelector("#catalog-status");
+const heroVisual = document.querySelector("#hero-visual");
 
 function addProductText(parent, tagName, className, value) {
   const element = document.createElement(tagName);
@@ -29,6 +31,39 @@ function addProductText(parent, tagName, className, value) {
   element.textContent = value;
   parent.append(element);
   return element;
+}
+
+function renderHeroProduct(products) {
+  if (!heroVisual || !Array.isArray(products)) return;
+  const featured = products.find(product =>
+    product && (product.is_featured === 1 || product.is_featured === true) &&
+    Array.isArray(product.images) && product.images.some(image =>
+      image && typeof image.image_url === "string" && image.image_url.startsWith("/media/")
+    )
+  );
+  const withImage = featured || products.find(product =>
+    product && Array.isArray(product.images) && product.images.some(image =>
+      image && typeof image.image_url === "string" && image.image_url.startsWith("/media/")
+    )
+  );
+  if (!withImage) return;
+
+  const primaryImage = withImage.images.find(image =>
+    image && typeof image.image_url === "string" && image.image_url.startsWith("/media/")
+  );
+  if (!primaryImage) return;
+
+  const image = document.createElement("img");
+  image.className = "hero-product-image";
+  image.src = primaryImage.image_url;
+  image.alt = typeof primaryImage.alt_text === "string" && primaryImage.alt_text
+    ? primaryImage.alt_text
+    : withImage.name || "Producto destacado de GuasoVolt";
+  image.loading = "eager";
+  image.decoding = "async";
+  image.addEventListener("error", () => image.remove(), { once: true });
+  heroVisual.append(image);
+  heroVisual.classList.add("has-product");
 }
 
 function renderPublicProducts(products) {
@@ -153,6 +188,7 @@ async function loadPublicProducts() {
       throw new Error("Invalid catalog response");
     }
 
+    renderHeroProduct(data.products);
     renderPublicProducts(data.products);
   } catch {
     catalogStatus.textContent = "No fue posible cargar el catálogo en este momento.";
@@ -167,7 +203,6 @@ async function loadPublicProducts() {
 }
 
 loadPublicProducts();
-
 
 // Solicitud pública de reparación: no registra la recepción física del equipo.
 const repairForm = document.querySelector("#repair-request-form");
