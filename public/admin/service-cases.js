@@ -145,7 +145,7 @@
     }
     function formatDate(value) {
       if (!value) return "Sin fecha";
-      if (/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
         return new Date(value + "T00:00:00").toLocaleDateString("es", { dateStyle: "medium" });
       }
       return new Date(value).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
@@ -234,7 +234,11 @@
         ]);
         const allCases = data.cases || [];
         technicians = technicianData.technicians || [];
+        const selectedTechnician = technicianFilter.value;
         populateTechnicianFilter();
+        if ([...technicianFilter.options].some(option => option.value === selectedTechnician)) {
+          technicianFilter.value = selectedTechnician;
+        }
         list.replaceChildren();
         renderOverview(allCases);
         const term = search.value.trim().toLocaleLowerCase("es");
