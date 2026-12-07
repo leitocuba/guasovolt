@@ -183,8 +183,7 @@ async function updateProduct(request, env, productId) {
   const slug = name === current.name ? current.slug : await uniqueSlug(env.DB, name, productId);
   const timestamp = nowIso();
   try {
-    await env.DB.prepare(
-      await env.DB.batch([
+    await env.DB.batch([
         env.DB.prepare(
           `UPDATE products
            SET category_id = ?, sku = ?, slug = ?, name = ?, short_description = ?, description = ?,
