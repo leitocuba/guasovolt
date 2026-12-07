@@ -102,32 +102,112 @@
     const list = el("div", "service-case-list");
     root.append(list);
 
+    function formatDate(value) {
+      if (!value) return "Sin fecha";
+      return new Date(value).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
+    }
+    function ageLabel(value) {
+      const days = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 86400000));
+      return days === 0 ? "Hoy" : days === 1 ? "1 día abierto" : days + " días abierto";
+    }
+    function renderOverview(cases) {
+      const openCases = cases.filter(item => !["delivered", "cancelled"].includes(item.status));
+      const count = status => cases.filter(item => item.status === status).length;
+      const overview = el("section", "service-overview");
+      overview.setAttribute("aria-label", "Resumen de expedientes");
+      [
+        ["Activos", openCases.length, "total"],
+        ["Solicitudes", count("requested"), "requested"],
+        ["En diagnóstico", count("diagnosing"), "diagnosing"],
+        ["Presupuesto", count("quote_pending"), "quote_pending"],
+        ["Listos", count("ready"), "ready"]
+      ].forEach(([label, value, key]) => {
+        const tile = el("article", "service-metric metric-" + key);
+        tile.append(el("span", "service-metric-label", label), el("strong", "service-metric-value", String(value)));
+        overview.append(tile);
+      });
+      list.append(overview);
+      const caption = el("div", "service-list-caption");
+      caption.append(el("strong", "", "Expedientes"),
+        el("span", "hint", cases.length + " expedientes cargados · máximo 200"));
+      list.append(caption);
+    }
+    const quickTransitions = {
+      requested: { status: "received", label: "Registrar recepción", note: "Equipo recibido físicamente en el taller.", confirm: "¿Confirmas que el equipo ya fue recibido físicamente en el taller?" },
+      received: { status: "diagnosing", label: "Iniciar diagnóstico", note: "Se inicia la revisión técnica del equipo.", confirm: "¿Iniciar el diagnóstico técnico de este equipo?" },
+      approved: { status: "in_progress", label: "Iniciar reparación", note: "Se inicia el trabajo de reparación autorizado.", confirm: "¿Confirmas que el cliente aprobó el presupuesto y que comienza la reparación?" },
+      in_progress: { status: "ready", label: "Marcar listo", note: "Trabajo finalizado; equipo listo para entregar.", confirm: "¿Confirmas que el trabajo terminó y el equipo está listo para entregar?" },
+      ready: { status: "delivered", label: "Registrar entrega", note: "Equipo entregado al cliente.", confirm: "¿Confirmas que el equipo fue entregado al cliente? Esta acción cierra el expediente." }
+    };
+    async function quickAdvance(item, button) {
+      const action = quickTransitions[item.status];
+      if (!action || !window.confirm(action.confirm)) return;
+      button.disabled = true;
+      try {
+        const data = await api("/api/admin/service-cases/" + item.id, csrfToken);
+        const current = data.service_case;
+        await api("/api/admin/service-cases/" + item.id, csrfToken, {
+          diagnosis: current.diagnosis || "",
+          proposed_work: current.proposed_work || "",
+          estimate_note: current.estimate_note || "",
+          status: action.status,
+          customer_approved: false,
+          note: action.note
+        }, "PATCH");
+        notify("Expediente " + item.case_number + ": " + (labels[action.status] || action.status) + ".", "success");
+        await load();
+      } catch (error) {
+        notify(error.message);
+        button.disabled = false;
+      }
+    }
     async function load() {
       clearMessage();
       list.replaceChildren(el("p", "hint", "Cargando expedientes…"));
       try {
-        const params = new URLSearchParams();
-        if (status.value) params.set("status", status.value);
-        if (search.value.trim()) params.set("q", search.value.trim());
-        const data = await api("/api/admin/service-cases?" + params.toString(), csrfToken);
+        const data = await api("/api/admin/service-cases", csrfToken);
+        const allCases = data.cases || [];
         list.replaceChildren();
-        if (!data.cases.length) {
+        renderOverview(allCases);
+        const term = search.value.trim().toLocaleLowerCase("es");
+        const visibleCases = allCases.filter(item => {
+          const matchesStatus = !status.value || item.status === status.value;
+          const haystack = [item.case_number, item.customer_name, item.phone, item.equipment_type, item.brand, item.model]
+            .filter(Boolean).join(" ").toLocaleLowerCase("es");
+          return matchesStatus && (!term || haystack.includes(term));
+        });
+        const caption = list.querySelector(".service-list-caption span");
+        if (caption) caption.textContent = allCases.length + " expedientes cargados · " + visibleCases.length + " visibles";
+        if (!visibleCases.length) {
           list.append(el("div", "empty-state", "No hay reparaciones que coincidan con la búsqueda."));
           return;
         }
-        for (const item of data.cases) {
+        for (const item of visibleCases) {
           const card = el("article", "service-case-item");
           const info = el("div", "service-case-info");
-          info.append(el("strong", "", item.case_number),
-            el("h3", "", item.customer_name),
-            el("p", "", [item.equipment_type, item.brand, item.model].filter(Boolean).join(" · ")),
-            el("p", "hint", item.phone));
-          const badge = el("span", "service-status status-" + item.status, labels[item.status] || item.status);
-          const open = el("button", "secondary", "Abrir expediente");
+          const identity = el("div", "service-case-identity");
+          identity.append(el("strong", "", item.case_number),
+            el("span", "service-status status-" + item.status, labels[item.status] || item.status));
+          info.append(identity, el("h3", "", item.customer_name),
+            el("p", "service-equipment", [item.equipment_type, item.brand, item.model].filter(Boolean).join(" · ")),
+            el("p", "service-contact", item.phone));
+          const meta = el("div", "service-case-meta");
+          meta.append(el("span", "", "Abierto: " + formatDate(item.created_at)),
+            el("span", "", "Actualizado: " + formatDate(item.updated_at)),
+            el("span", "service-age", ageLabel(item.created_at)));
+          info.append(meta);
+          const open = el("button", "", "Gestionar expediente");
           open.type = "button";
           open.addEventListener("click", () => detail(item.id));
           const side = el("div", "service-case-side");
-          side.append(badge, open);
+          side.append(open);
+          const quick = quickTransitions[item.status];
+          if (quick) {
+            const advance = el("button", "secondary service-quick-action", quick.label);
+            advance.type = "button";
+            advance.addEventListener("click", () => quickAdvance(item, advance));
+            side.append(advance);
+          }
           card.append(info, side);
           list.append(card);
         }
@@ -178,10 +258,13 @@
         const item = data.service_case;
         const panel = el("section", "service-case-detail");
         const top = el("div", "service-detail-heading");
-        top.append(el("div", "", ""),
+        const caseTitle = el("div", "service-detail-identity");
+        caseTitle.append(el("span", "service-status status-" + item.status, labels[item.status] || item.status),
           el("h3", "", item.case_number),
-          el("p", "hint", item.customer_name + " · " + item.phone),
+          el("p", "service-customer", item.customer_name),
+          el("p", "hint", item.phone),
           el("p", "hint", [item.equipment_type, item.brand, item.model, item.serial_number].filter(Boolean).join(" · ")));
+        top.append(caseTitle);
         const back = el("button", "secondary", "Volver a la lista");
         back.type = "button";
         back.addEventListener("click", load);
@@ -196,8 +279,13 @@
         field(form, "Trabajo propuesto / realizado", "proposed_work", "textarea", item.proposed_work, false, 5000);
         field(form, "Nota del presupuesto", "estimate_note", "textarea", item.estimate_note, false, 2000);
         const allowed = [item.status, ...(transitions[item.status] || [])];
-        const statusSelect = selectField(form, "Estado del expediente", "status",
-          allowed.map(value => ({ value, label: labels[value] || value })), item.status);
+        const statusSelect = selectField(form, "Siguiente estado permitido", "status",
+          allowed.map(value => ({ value, label: value === item.status ? "Mantener: " + labels[value] : "Avanzar a: " + labels[value] })), item.status);
+        const statusHelp = el("p", "service-field-help",
+          item.status === "requested"
+            ? "Solicitud web pendiente de recepción física. Al recibir el equipo, registra su entrada para continuar."
+            : "Solo se muestran los siguientes pasos válidos para este expediente. La aprobación del presupuesto requiere confirmación del cliente.");
+        form.insertBefore(statusHelp, statusSelect.parentElement.nextSibling);
         let approvalLabel = null;
         if (allowed.includes("approved") && item.status !== "approved") {
           approvalLabel = el("label", "service-approval");
@@ -209,7 +297,7 @@
         }
         field(form, "Nota para el historial (opcional)", "note", "textarea", "", false, 1000);
         const buttons = el("div", "form-actions");
-        const save = el("button", "", "Guardar seguimiento");
+        const save = el("button", "", "Guardar cambios del expediente");
         save.type = "submit";
         buttons.append(save);
         form.append(buttons);
@@ -229,7 +317,8 @@
         });
         panel.append(form);
         const history = el("section", "service-history");
-        history.append(el("h3", "", "Historial del expediente"));
+        history.append(el("h3", "", "Registro de actividad"),
+          el("p", "hint", "Los cambios de estado y las notas quedan registrados cronológicamente."));
         for (const event of data.history) {
           const row = el("article", "service-history-item");
           const transition = event.previous_status
