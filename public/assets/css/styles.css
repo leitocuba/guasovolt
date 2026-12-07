@@ -92,7 +92,6 @@ h1 em, .section-heading h2 em, .trust-heading h2 em { color: var(--green); font-
 .text-link span { margin-left: .35rem; }
 .category-grid { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: .85rem; }
 .category-card { min-height: 205px; padding: 1.25rem 1.15rem; border: 1px solid var(--line); border-radius: 17px; background: white; display: flex; flex-direction: column; align-items: flex-start; transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
-.category-card:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(16,43,53,.07); border-color: #B8D8CC; }
 .category-card-featured { background: var(--navy); color: white; border-color: var(--navy); }
 .category-index { color: #78908E; font-size: .56rem; font-weight: 800; letter-spacing: .12em; }
 .category-card-featured .category-index { color: #80DDB9; }
@@ -155,7 +154,7 @@ h1 em, .section-heading h2 em, .trust-heading h2 em { color: var(--green); font-
 .form-heading small { color: var(--muted); font-size: .66rem; }
 .repair-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .repair-request-form label { display: grid; gap: .45rem; color: var(--ink); font-size: .76rem; font-weight: 700; }
-.repair-request-form label > span { color: #B56B32; display: inline; }
+.repair-request-form label > span:first-child { color: #B56B32; display: inline; }
 .repair-request-form label small { display: inline; color: var(--muted); font-weight: 500; }
 .repair-request-form input, .repair-request-form textarea { width: 100%; min-height: 47px; border: 1px solid #D2DEDA; border-radius: 9px; padding: .78rem .85rem; font: 500 .82rem "DM Sans",sans-serif; color: var(--ink); background: white; transition: border-color .2s, box-shadow .2s; }
 .repair-request-form textarea { resize: vertical; line-height: 1.6; min-height: 125px; }
