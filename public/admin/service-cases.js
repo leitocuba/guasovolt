@@ -134,7 +134,8 @@
       return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"),
         String(date.getDate()).padStart(2, "0")].join("-");
     }
-    function dueState(value) {
+    function dueState(value, statusValue) {
+      if (["delivered", "cancelled"].includes(statusValue)) return "closed";
       if (!value) return "none";
       const today = localDateKey();
       if (value < today) return "overdue";
@@ -150,8 +151,8 @@
       }
       return new Date(value).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
     }
-    function dueLabel(value) {
-      const state = dueState(value);
+    function dueLabel(value, statusValue) {
+      const state = dueState(value, statusValue);
       if (state === "overdue") return "Vencido · " + formatDate(value);
       if (state === "today") return "Vence hoy";
       if (state === "soon") return "Próximo · " + formatDate(value);
@@ -247,7 +248,7 @@
           const matchesPriority = !priorityFilter.value || (item.priority || "normal") === priorityFilter.value;
           const matchesTechnician = !technicianFilter.value ||
             (technicianFilter.value === "unassigned" ? !item.technician_id : item.technician_id === technicianFilter.value);
-          const state = dueState(item.due_date);
+          const state = dueState(item.due_date, item.status);
           const matchesDeadline = !deadlineFilter.value ||
             (deadlineFilter.value === "none" ? state === "none" : deadlineFilter.value === "soon"
               ? state === "soon" : state === deadlineFilter.value);
@@ -276,7 +277,7 @@
           meta.append(el("span", "service-priority priority-" + (item.priority || "normal"),
               "Prioridad: " + (priorities[item.priority || "normal"] || "Normal")),
             el("span", "", "Técnico: " + (item.technician_name || "Sin asignar")),
-            el("span", "service-deadline deadline-" + dueState(item.due_date), dueLabel(item.due_date)),
+            el("span", "service-deadline deadline-" + dueState(item.due_date, item.status), dueLabel(item.due_date, item.status)),
             el("span", "", "Abierto: " + formatDate(item.created_at)),
             el("span", "", "Actualizado: " + formatDate(item.updated_at)),
             el("span", "service-age", ageLabel(item.created_at)));
