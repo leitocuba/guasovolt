@@ -1,5 +1,6 @@
 import { handleAuth } from "./auth.js";
 import { handleProducts, handlePublicProducts, handleProductImages, handlePublicImage } from "./products.js";
+import { handleServiceCases, handlePublicServiceRequests } from "./service-cases.js";
 
 /**
  * Cabeceras HTTP de seguridad comunes para API y archivos estáticos.
@@ -52,6 +53,40 @@ export default {
             error: "Error interno del servicio de autenticación",
             error_id: diagnosticId
           },
+          { status: 500, headers: { "cache-control": "no-store" } }
+        ));
+      }
+    }
+
+    if (url.pathname === "/api/service-requests") {
+      try {
+        const response = await handlePublicServiceRequests(request, env, url.pathname);
+        if (response) return withSecurityHeaders(response);
+      } catch (error) {
+        const diagnosticId = request.headers.get("cf-ray") || "unavailable";
+        console.error("[GuasoVolt public service request diagnostic]", {
+          diagnosticId, method: request.method, path: url.pathname,
+          errorName: error instanceof Error ? error.name : "UnknownError"
+        });
+        return withSecurityHeaders(Response.json(
+          { error: "No fue posible registrar la solicitud.", error_id: diagnosticId },
+          { status: 500, headers: { "cache-control": "no-store" } }
+        ));
+      }
+    }
+
+    if (url.pathname.startsWith("/api/admin/service-cases")) {
+      try {
+        const response = await handleServiceCases(request, env, url.pathname, url);
+        if (response) return withSecurityHeaders(response);
+      } catch (error) {
+        const diagnosticId = request.headers.get("cf-ray") || "unavailable";
+        console.error("[GuasoVolt admin service cases diagnostic]", {
+          diagnosticId, method: request.method, path: url.pathname,
+          errorName: error instanceof Error ? error.name : "UnknownError"
+        });
+        return withSecurityHeaders(Response.json(
+          { error: "Error interno al gestionar las reparaciones.", error_id: diagnosticId },
           { status: 500, headers: { "cache-control": "no-store" } }
         ));
       }

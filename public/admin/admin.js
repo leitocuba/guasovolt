@@ -228,7 +228,18 @@ function renderProductList(products, categories) {
   create.textContent = "Añadir producto";
   create.disabled = categories.length === 0;
   create.addEventListener("click", () => renderProductForm(null, categories, products));
-  toolbar.append(count, create);
+  const repairs = document.createElement("button");
+  repairs.type = "button";
+  repairs.className = "secondary";
+  repairs.textContent = "Gestión de reparaciones";
+  repairs.addEventListener("click", () => {
+    if (window.GuasoVoltServiceCases) {
+      window.GuasoVoltServiceCases.render(content, csrfToken, notify, clearMessage, refreshProductPanel);
+    } else {
+      notify("No se pudo cargar el módulo de reparaciones.");
+    }
+  });
+  toolbar.append(count, create, repairs);
   content.append(toolbar);
 
   if (!products.length) {

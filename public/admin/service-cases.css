@@ -1,0 +1,48 @@
+/* Gestión de reparaciones */
+.service-admin-header{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;margin-bottom:1.2rem}
+.service-admin-header h2{margin:0 0 .4rem;color:var(--navy);font-size:1.35rem}
+.service-admin-header .hint{margin:0}
+.service-admin-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.service-admin-actions button{margin:0}
+.service-case-toolbar{display:grid;grid-template-columns:1fr minmax(180px,.35fr) auto;gap:.65rem;margin-bottom:1rem}
+.service-case-toolbar input,.service-case-toolbar select,.service-case-form input,.service-case-form select,.service-case-form textarea{width:100%;min-height:44px;border:1px solid #CFDAD8;border-radius:9px;padding:.7rem .8rem;font:inherit;color:var(--ink);background:#fff}
+.service-case-toolbar select,.service-case-form select{height:46px}
+.service-case-list{display:grid;gap:.7rem}
+.service-case-item{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem;border:1px solid #E1E9E6;border-radius:12px;background:#fff}
+.service-case-info{min-width:0}
+.service-case-info strong{color:#138A67;font-size:.78rem;letter-spacing:.04em}
+.service-case-info h3{margin:.25rem 0;color:var(--navy);font-size:1rem}
+.service-case-info p{margin:.2rem 0;font-size:.78rem;color:var(--muted);overflow-wrap:anywhere}
+.service-case-side{display:grid;justify-items:end;gap:.55rem;flex:0 0 auto}
+.service-case-side button{margin:0}
+.service-status{display:inline-flex;padding:.35rem .65rem;border-radius:999px;background:#EDF1F0;color:#52645F;font-size:.68rem;font-weight:800}
+.service-status.status-ready,.service-status.status-delivered{background:#E5F5ED;color:#176447}
+.service-status.status-requested,.service-status.status-quote_pending{background:#FFF1D9;color:#785018}
+.service-status.status-cancelled{background:#FCEDE9;color:#963D2B}
+.service-case-form,.service-case-detail{display:grid;gap:1rem;margin-top:1rem;padding:1.2rem;border:1px solid #E1E9E6;border-radius:12px;background:#fff}
+.service-case-form h3,.service-history h3{margin:0;color:var(--navy);font-size:1.05rem}
+.service-case-form label{display:grid;gap:.4rem}
+.service-case-form textarea{min-height:92px;resize:vertical;line-height:1.55}
+.service-case-form input:focus,.service-case-form select:focus,.service-case-form textarea:focus,.service-case-toolbar input:focus,.service-case-toolbar select:focus{outline:3px solid #19B98733;border-color:var(--green)}
+.service-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.service-issue{padding:1rem;border-radius:10px;background:#F5F7F8}
+.service-issue p{margin:.5rem 0 0;white-space:pre-wrap;line-height:1.6;font-size:.9rem}
+.service-detail-heading h3{margin:.1rem 0;color:var(--navy);font-size:1.25rem}
+.service-detail-heading p{margin:.3rem 0}
+.service-detail-heading button{margin:.6rem 0 0}
+.service-approval{display:flex!important;align-items:center;gap:.6rem;font-size:.82rem}
+.service-approval input{width:18px;height:18px;min-height:18px;accent-color:var(--green)}
+.service-history{display:grid;gap:.7rem}
+.service-history-item{padding:.8rem 1rem;border-left:3px solid var(--green);background:#F8FAF9;border-radius:0 9px 9px 0}
+.service-history-item strong{font-size:.82rem;color:var(--navy)}
+.service-history-item p{margin:.35rem 0;font-size:.8rem;line-height:1.5}
+.service-history-item small{font-size:.7rem;color:var(--muted)}
+@media(max-width:620px){
+ .service-admin-header{display:grid}
+ .service-admin-actions{width:100%}
+ .service-admin-actions button{flex:1}
+ .service-case-toolbar{grid-template-columns:1fr}
+ .service-case-item{align-items:flex-start;flex-direction:column}
+ .service-case-side{justify-items:start}
+ .service-form-grid{grid-template-columns:1fr}
+}

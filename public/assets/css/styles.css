@@ -157,3 +157,25 @@ h1 em { color: var(--green); font-style: normal; }
 .availability-out_of_stock { background: #FCE8E7; color: #8A2925; }
 .availability-consult { background: #FFF1D9; color: #785018; }
 .product-inquiry { margin-top: auto; }
+
+
+/* Solicitud pública de servicio técnico */
+.repair-request-section{padding:clamp(3rem,7vw,6rem) clamp(1.2rem,8vw,8rem);display:grid;grid-template-columns:.8fr 1.2fr;gap:3rem;background:#fff}
+.repair-request-heading h2{color:var(--navy);font-size:clamp(2rem,4vw,3rem);letter-spacing:-.045em;margin:0 0 1rem}
+.repair-request-heading>p:last-child{color:var(--muted);line-height:1.75}
+.repair-request-form{display:grid;gap:1rem;max-width:760px}
+.repair-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.repair-request-form label{display:grid;gap:.45rem;color:var(--ink);font-size:.82rem;font-weight:700}
+.repair-request-form input,.repair-request-form textarea{width:100%;min-height:46px;border:1px solid #CFDAD8;border-radius:9px;padding:.75rem .85rem;font:inherit;color:var(--ink);background:#fff}
+.repair-request-form textarea{resize:vertical;line-height:1.6}
+.repair-request-form input:focus,.repair-request-form textarea:focus{outline:3px solid #19B98733;border-color:var(--green)}
+.repair-request-form .repair-consent{display:flex;align-items:flex-start;gap:.65rem;font-weight:500;line-height:1.55}
+.repair-request-form .repair-consent input{width:18px;min-height:18px;flex:0 0 18px;margin:.1rem 0 0;accent-color:var(--green)}
+.repair-honeypot{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
+.repair-request-form button{border:0;cursor:pointer}
+.repair-request-form button:disabled{opacity:.6;cursor:wait}
+.repair-request-status{font-size:.82rem;color:var(--muted);line-height:1.65;margin:0}
+.repair-request-status.is-success{color:#176447;font-weight:700}
+.repair-request-status.is-error{color:#963D2B}
+@media(max-width:800px){.repair-request-section{grid-template-columns:1fr;gap:1.5rem}}
+@media(max-width:520px){.repair-form-grid{grid-template-columns:1fr}}
