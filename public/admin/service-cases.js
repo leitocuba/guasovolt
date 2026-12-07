@@ -80,7 +80,7 @@
     techniciansButton.type = "button";
     techniciansButton.addEventListener("click", () => {
       if (window.GuasoVoltTechnicians) {
-        window.GuasoVoltTechnicians.render(root, csrfToken, notify, clearMessage, load);
+        window.GuasoVoltTechnicians.render(root, csrfToken, notify, clearMessage, restoreListShell);
       } else notify("No se pudo cargar el directorio de técnicos.");
     });
     newButton.type = "button";
@@ -128,6 +128,10 @@
 
     const list = el("div", "service-case-list");
     root.append(list);
+    function restoreListShell() {
+      root.replaceChildren(header, toolbar, list);
+      load();
+    }
 
     let technicians = [];
     function localDateKey(date = new Date()) {
@@ -318,7 +322,7 @@
       save.type = "submit";
       const cancel = el("button", "secondary", "Cancelar");
       cancel.type = "button";
-      cancel.addEventListener("click", load);
+      cancel.addEventListener("click", restoreListShell);
       buttons.append(save, cancel);
       form.append(buttons);
       form.addEventListener("submit", async event => {
@@ -355,7 +359,7 @@
         top.append(caseTitle);
         const back = el("button", "secondary", "Volver a la lista");
         back.type = "button";
-        back.addEventListener("click", load);
+        back.addEventListener("click", restoreListShell);
         top.append(back);
         panel.append(top);
         const issue = el("div", "service-issue");
