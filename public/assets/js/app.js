@@ -167,3 +167,38 @@ async function loadPublicProducts() {
 }
 
 loadPublicProducts();
+
+
+// Solicitud pública de reparación: no registra la recepción física del equipo.
+const repairForm = document.querySelector("#repair-request-form");
+const repairStatus = document.querySelector("#repair-request-status");
+if (repairForm && repairStatus) {
+  repairForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    repairStatus.textContent = "Enviando solicitud…";
+    repairStatus.className = "repair-request-status";
+    const submit = repairForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    const values = Object.fromEntries(new FormData(repairForm).entries());
+    values.consent = repairForm.querySelector('[name="consent"]').checked;
+    try {
+      const response = await fetch("/api/service-requests", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "content-type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify(values)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "No se pudo enviar la solicitud.");
+      repairForm.reset();
+      repairStatus.textContent = "Solicitud recibida. Tu número de expediente es " + result.case_number + ". Guarda este número y contacta con GuasoVolt para coordinar la entrega del equipo. " + result.message;
+      repairStatus.classList.add("is-success");
+    } catch (error) {
+      repairStatus.textContent = error.message;
+      repairStatus.classList.add("is-error");
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
