@@ -333,3 +333,5 @@ h1 em, .section-heading h2 em, .trust-heading h2 em { color: var(--green); font-
 .product-not-found p { color: var(--muted); line-height: 1.7; margin-bottom: 1.5rem; }
 @media (max-width: 800px) { .product-detail { grid-template-columns: 1fr; gap: 2rem; } .product-main-image { min-height: 300px; } .product-detail-copy { padding: 0; } }
 @media (max-width: 520px) { .product-detail-main { padding-top: 1.2rem; } .product-main-image { min-height: 250px; padding: 1rem; } .product-header-link { font-size: .72rem; } .product-breadcrumb { margin-bottom: 1.3rem; } }
+
+.product-detail[hidden], .product-not-found[hidden], .product-detail-status[hidden] { display: none !important; }
