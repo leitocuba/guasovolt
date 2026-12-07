@@ -168,9 +168,9 @@ async function updateProduct(request, env, productId) {
     if (!validStatuses.has(status)) throw new Error("El estado del producto no es válido.");
     featured = body.is_featured === true ? 1 : body.is_featured === false ? 0 : null;
     if (featured === null) throw new Error("La condición de destacado no es válida.");
-    availability = body.availability;
+    availability = body.availability === undefined ? (current.availability || "consult") : body.availability;
     if (!validAvailability.has(availability)) throw new Error("La disponibilidad no es válida.");
-    prices = parsePrices(body.prices);
+    prices = body.prices === undefined ? null : parsePrices(body.prices);
   } catch (error) {
     return json({ error: error.message }, 400);
   }
@@ -183,14 +183,17 @@ async function updateProduct(request, env, productId) {
   const slug = name === current.name ? current.slug : await uniqueSlug(env.DB, name, productId);
   const timestamp = nowIso();
   try {
-    await env.DB.batch([
-        env.DB.prepare(
-          `UPDATE products
-           SET category_id = ?, sku = ?, slug = ?, name = ?, short_description = ?, description = ?,
-               status = ?, availability = ?, is_featured = ?, updated_at = ?
-           WHERE id = ?`
-        ).bind(categoryId, sku, slug, name, shortDescription, description,
-          status, availability, featured, timestamp, productId),
+    const statements = [
+      env.DB.prepare(
+        `UPDATE products
+         SET category_id = ?, sku = ?, slug = ?, name = ?, short_description = ?, description = ?,
+             status = ?, availability = ?, is_featured = ?, updated_at = ?
+         WHERE id = ?`
+      ).bind(categoryId, sku, slug, name, shortDescription, description,
+        status, availability, featured, timestamp, productId)
+    ];
+    if (prices !== null) {
+      statements.push(
         env.DB.prepare("UPDATE product_prices SET is_active = 0, updated_at = ? WHERE product_id = ?")
           .bind(timestamp, productId),
         ...prices.map(price => env.DB.prepare(
@@ -201,7 +204,9 @@ async function updateProduct(request, env, productId) {
              is_active = 1,
              updated_at = excluded.updated_at`
         ).bind(crypto.randomUUID(), productId, price.currency, price.amount_minor, timestamp, timestamp))
-      ]);
+      );
+    }
+    await env.DB.batch(statements);
   } catch (error) {
     if (String(error).includes("UNIQUE")) return json({ error: "El SKU o el identificador público ya está en uso. Revisa los datos e inténtalo de nuevo." }, 409);
     throw error;
