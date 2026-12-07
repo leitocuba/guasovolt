@@ -306,7 +306,7 @@ async function updateCase(request, env, session, id) {
       `INSERT INTO service_case_history
        (id, service_case_id, previous_status, new_status, changed_by, note, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).bind(crypto.randomUUID(), id, current.status, current.status, session.admin_user_id, note, timestamp));
+    ).bind(crypto.randomUUID(), id, current.status, current.status, session.admin_user_id, historyNote, timestamp));
   }
   statements.push(env.DB.prepare(
     `INSERT INTO admin_audit_log
