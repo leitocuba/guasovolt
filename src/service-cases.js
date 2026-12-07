@@ -36,7 +36,7 @@ function normalizePhone(value) {
   if (!/^\+?[0-9]{8,15}$/.test(normalized)) {
     throw new Error("Introduce un teléfono válido con código de país cuando corresponda.");
   }
-  return normalized.replace(/^\+/, "");
+  return normalized;
 }
 
 function makeCaseNumber() {
