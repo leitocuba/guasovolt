@@ -23,6 +23,7 @@
     <nav id="main-nav" class="main-nav" aria-label="Navegación principal">
       <a href="#catalogo">Tienda</a>
       <a href="#servicio">Servicio técnico</a>
+      <a href="#solicitar-reparacion">Solicitar reparación</a>
       <a href="#contacto">Contacto</a>
       <a class="nav-order" href="#contacto">Consultar</a>
     </nav>
@@ -78,7 +79,30 @@
     <section id="servicio" class="service-section">
       <div class="service-icon" aria-hidden="true">⚡</div>
       <div class="service-copy"><p class="eyebrow">SERVICIO TÉCNICO</p><h2>Tu estación de energía merece atención especializada.</h2><p>Evaluación técnica principalmente para EcoFlow y otras estaciones de energía. Cada equipo se revisa según su modelo, avería y disponibilidad de componentes.</p></div>
-      <a class="button button-light" href="#contacto">Consultar con el taller</a>
+      <a class="button button-light" href="#solicitar-reparacion">Solicitar reparación</a>
+    </section>
+
+    <section id="solicitar-reparacion" class="repair-request-section">
+      <div class="repair-request-heading">
+        <p class="eyebrow">RECEPCIÓN DE EQUIPOS</p>
+        <h2>Solicita una evaluación técnica.</h2>
+        <p>Cuéntanos qué equipo necesita revisión. El taller recibirá tu solicitud y se pondrá en contacto para coordinar la entrega y evaluación.</p>
+      </div>
+      <form id="repair-request-form" class="repair-request-form">
+        <div class="repair-form-grid">
+          <label>Nombre completo<input name="customer_name" type="text" maxlength="160" autocomplete="name" required></label>
+          <label>Teléfono de contacto<input name="phone" type="tel" maxlength="30" autocomplete="tel" placeholder="+53..." required></label>
+          <label>Tipo de equipo<input name="equipment_type" type="text" maxlength="120" placeholder="Ej. Estación de energía" required></label>
+          <label>Marca<input name="brand" type="text" maxlength="100" placeholder="Ej. EcoFlow"></label>
+          <label>Modelo<input name="model" type="text" maxlength="120"></label>
+          <label>Número de serie (opcional)<input name="serial_number" type="text" maxlength="120"></label>
+        </div>
+        <label>Describe la avería o problema<textarea name="reported_issue" rows="5" maxlength="3000" required placeholder="Indica qué ocurre, cuándo comenzó y cualquier detalle útil."></textarea></label>
+        <label class="repair-consent"><input type="checkbox" name="consent" required> Autorizo a GuasoVolt a utilizar estos datos para gestionar y responder a mi solicitud de servicio técnico.</label>
+        <label class="repair-honeypot" aria-hidden="true">No completar<input name="website" type="text" tabindex="-1" autocomplete="off"></label>
+        <button class="button button-primary" type="submit">Enviar solicitud de reparación</button>
+        <p id="repair-request-status" class="repair-request-status" role="status" aria-live="polite">Enviar esta solicitud no significa que el equipo haya sido recibido ni que el servicio esté aprobado.</p>
+      </form>
     </section>
 
     <section class="trust-section">
