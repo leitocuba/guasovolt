@@ -135,8 +135,8 @@
         String(date.getDate()).padStart(2, "0")].join("-");
     }
     function dueState(value, statusValue) {
-      if (["delivered", "cancelled"].includes(statusValue)) return "closed";
       if (!value) return "none";
+      if (["delivered", "cancelled"].includes(statusValue)) return "closed";
       const today = localDateKey();
       if (value < today) return "overdue";
       if (value === today) return "today";
