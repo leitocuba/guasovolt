@@ -247,7 +247,7 @@ async function updateCase(request, env, session, id) {
     if (technicianId !== null && typeof technicianId !== "string") {
       throw new Error("El técnico asignado no es válido.");
     }
-    if (technicianId) {
+    if (technicianId && technicianId !== current.technician_id) {
       const technician = await env.DB.prepare(
         "SELECT id FROM technicians WHERE id = ? AND is_active = 1 LIMIT 1"
       ).bind(technicianId).first();
@@ -256,7 +256,7 @@ async function updateCase(request, env, session, id) {
     dueDate = body.due_date === undefined ? current.due_date : body.due_date;
     if (dueDate === "") dueDate = null;
     if (dueDate !== null && (typeof dueDate !== "string" ||
-        !/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(dueDate) ||
         new Date(dueDate + "T00:00:00Z").toISOString().slice(0, 10) !== dueDate)) {
       throw new Error("La fecha compromiso no es válida.");
     }
