@@ -9,11 +9,14 @@ import { handleTechnicians } from "./technicians.js";
  */
 
 function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, character => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\\\"": "&quot;", "'": "&#39;"
-  })[character]);
+  return String(value ?? "").replace(/[&<>"']/g, character => {
+    const entities = {
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;",
+      [String.fromCharCode(34)]: "&quot;"
+    };
+    return entities[character];
+  });
 }
-
 function withSecurityHeaders(response) {
   const headers = new Headers(response.headers);
 
