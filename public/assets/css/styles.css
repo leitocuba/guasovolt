@@ -25,8 +25,8 @@ button, input, textarea { font: inherit; }
 .skip-link:focus { left: 1rem; }
 .site-header { min-height: 84px; padding: 0 clamp(1.2rem, 6vw, 6.5rem); display: flex; align-items: center; justify-content: space-between; gap: 2rem; background: var(--navy-deep); color: white; position: relative; z-index: 10; border-bottom: 1px solid rgba(255,255,255,.08); }
 .brand { display: flex; align-items: center; gap: .8rem; text-decoration: none; flex-shrink: 0; }
-.brand-mark { width: 48px; height: 48px; display: block; flex: 0 0 48px; overflow: hidden; border-radius: 50%; background: var(--navy-deep); }
-.brand-mark img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.brand-mark { width: 48px; height: 48px; display: grid; place-items: center; flex: 0 0 48px; overflow: visible; background: transparent; }
+.brand-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .brand-copy { display: grid; gap: .2rem; }
 .brand-copy strong, .footer-brand strong { font: 800 1.08rem Manrope, sans-serif; letter-spacing: .11em; }
 .brand-copy small { font-size: .55rem; letter-spacing: .14em; color: #A9C1BE; }
@@ -127,10 +127,8 @@ h1 em, .section-heading h2 em, .trust-heading h2 em { color: var(--green); font-
 .catalog-note { display: flex; align-items: flex-start; gap: .5rem; color: var(--muted); font-size: .76rem; line-height: 1.6; margin: 1.2rem 0 0; }
 .catalog-note span { color: var(--green-dark); }
 .service-section { margin: 0 clamp(1.2rem, 5vw, 5rem); padding: clamp(2.5rem, 6vw, 5rem); border-radius: 26px; background: linear-gradient(120deg, #EAF4F0, #F0F5F2); display: grid; grid-template-columns: minmax(240px,.8fr) minmax(0,1.2fr); align-items: center; gap: clamp(2rem, 6vw, 5rem); overflow: hidden; }
-.service-visual { min-height: 360px; display: grid; place-items: center; position: relative; background: radial-gradient(circle, rgba(32,193,138,.16), transparent 62%); }
-.service-visual-ring { position: absolute; width: min(90%, 330px); aspect-ratio: 1; border: 1px solid #B8D9CC; border-radius: 50%; transform: scaleY(.72) rotate(-28deg); box-shadow: 0 0 0 28px rgba(32,193,138,.035), 0 0 0 58px rgba(32,193,138,.025); }
-.service-visual-logo { display: block; width: min(76%, 310px); height: auto; aspect-ratio: 1; object-fit: contain; border-radius: 18px; box-shadow: 0 25px 55px rgba(16,43,53,.16); position: relative; z-index: 1; }
-.service-visual-caption { position: absolute; bottom: 2.1rem; right: 4%; color: var(--green-dark); font-size: .58rem; font-weight: 800; letter-spacing: .16em; line-height: 1.7; }
+.service-visual { width: min(100%, 360px); min-height: 0; margin-inline: auto; display: block; position: relative; overflow: hidden; border-radius: 22px; background: #102B35; box-shadow: 0 18px 42px rgba(16,43,53,.14); }
+.service-visual-logo { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; border: 0; border-radius: 0; box-shadow: none; }
 .service-copy .eyebrow { margin-bottom: .8rem; }
 .service-copy h2 { font-size: clamp(1.8rem, 3.4vw, 2.9rem); line-height: 1.12; letter-spacing: -.055em; color: var(--navy); margin: 0 0 1rem; }
 .service-copy > p:not(.eyebrow) { color: #536A6E; line-height: 1.8; font-size: .88rem; max-width: 700px; }
@@ -233,10 +231,7 @@ h1 em, .section-heading h2 em, .trust-heading h2 em { color: var(--green); font-
   .category-card { min-height: 175px; }
   .product-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .service-section { grid-template-columns: 1fr; gap: 1rem; }
-  .service-visual { min-height: 260px; }
-  .service-visual-ring { width: 240px; }
-  .service-visual-logo { width: min(68%, 250px); }
-  .service-visual-caption { right: 17%; bottom: 1rem; }
+  .service-visual { width: min(100%, 320px); }
   .repair-request-section { grid-template-columns: 1fr; gap: 1.5rem; }
   .form-side-note { margin-top: 1rem; }
   .trust-section { grid-template-columns: 1fr 1fr; }
@@ -274,8 +269,7 @@ h1 em, .section-heading h2 em, .trust-heading h2 em { color: var(--green); font-
   .product-card { padding: .9rem; }
   .product-card-image { aspect-ratio: 5 / 3; }
   .service-section { margin: 0 .8rem; padding: 2rem 1.2rem; border-radius: 19px; }
-  .service-visual { min-height: 230px; }
-  .service-visual-caption { right: 7%; }
+  .service-visual { width: min(100%, 290px); }
   .repair-request-section { padding: 4rem 1.2rem; }
   .repair-request-form { padding: 1rem; }
   .repair-form-grid { grid-template-columns: 1fr; }
