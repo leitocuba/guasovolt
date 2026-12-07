@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102B35">
+  <meta name="description" content="Consulta información, precios y disponibilidad de productos GuasoVolt.">
+  <meta property="og:type" content="product">
+  <meta property="og:title" content="Producto | GuasoVolt">
+  <meta property="og:description" content="Conoce los detalles de este producto y consulta directamente con GuasoVolt.">
+  <title>Producto | GuasoVolt</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/styles.css">
+  <script src="/assets/js/product.js" defer></script>
+</head>
+<body class="product-page">
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="GuasoVolt, inicio">
+      <span class="brand-mark" aria-hidden="true">G<span>ϟ</span></span>
+      <span class="brand-copy"><strong>GUASOVOLT</strong><small>ENERGÍA · TECNOLOGÍA · SERVICIO</small></span>
+    </a>
+    <a class="product-header-link" href="/#catalogo">← Volver al catálogo</a>
+  </header>
+  <main id="contenido" class="product-detail-main">
+    <nav class="product-breadcrumb" aria-label="Ruta de navegación">
+      <a href="/">Inicio</a><span aria-hidden="true">/</span><a href="/#catalogo">Productos</a><span aria-hidden="true">/</span><span id="breadcrumb-product">Producto</span>
+    </nav>
+    <div id="product-detail-status" class="product-detail-status" role="status" aria-live="polite">Cargando información del producto…</div>
+    <section id="product-detail" class="product-detail" hidden>
+      <div class="product-gallery">
+        <div id="product-main-image" class="product-main-image"></div>
+        <div id="product-thumbnails" class="product-thumbnails" aria-label="Galería de imágenes"></div>
+      </div>
+      <div class="product-detail-copy">
+        <p id="product-category" class="eyebrow"></p>
+        <h1 id="product-name"></h1>
+        <p id="product-short-description" class="product-detail-lead"></p>
+        <div id="product-availability" class="product-detail-availability"></div>
+        <div id="product-prices" class="product-detail-prices"></div>
+        <div class="product-detail-rule"></div>
+        <h2>Descripción del producto</h2>
+        <p id="product-description" class="product-full-description"></p>
+        <a id="product-whatsapp" class="button button-primary product-detail-cta" href="https://wa.me/5359795044" target="_blank" rel="noopener noreferrer">Consultar por WhatsApp ↗</a>
+        <p class="product-detail-note">Confirma directamente con el taller el precio y la disponibilidad antes de realizar tu pedido.</p>
+      </div>
+    </section>
+    <section id="product-not-found" class="product-not-found" hidden>
+      <span class="product-not-found-mark" aria-hidden="true">Gϟ</span>
+      <h1>No encontramos este producto.</h1>
+      <p>Puede que ya no esté publicado o que el enlace haya cambiado.</p>
+      <a class="button button-primary" href="/#catalogo">Volver al catálogo</a>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <a class="footer-brand" href="/" aria-label="GuasoVolt, inicio"><span class="brand-mark" aria-hidden="true">G<span>ϟ</span></span><strong>GUASOVOLT</strong></a>
+    <p>ENERGÍA · TECNOLOGÍA · SERVICIO TÉCNICO</p>
+    <div class="footer-bottom"><small>© <span id="year"></span> GuasoVolt. Todos los derechos reservados.</small><a href="/#catalogo">Volver al catálogo</a></div>
+  </footer>
+</body>
+</html>
