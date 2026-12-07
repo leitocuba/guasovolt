@@ -70,23 +70,22 @@ function renderPublicProducts(products) {
   productList.replaceChildren();
 
   if (products.length === 0) {
-    addProductText(
-      productList,
-      "p",
-      "product-empty",
-      "En este momento no hay productos publicados. Puedes contactar con el taller para consultar disponibilidad."
-    );
+    addProductText(productList, "p", "product-empty",
+      "En este momento no hay productos publicados. Puedes contactar con el taller para consultar disponibilidad.");
     catalogStatus.textContent = "Catálogo actualizado.";
     return;
   }
 
   for (const product of products) {
-    if (!product || typeof product.name !== "string" || typeof product.category_name !== "string") {
-      continue;
-    }
+    if (!product || typeof product.name !== "string" || typeof product.category_name !== "string" ||
+        typeof product.slug !== "string" || !/^[a-z0-9-]{1,100}$/i.test(product.slug)) continue;
 
     const card = document.createElement("article");
     card.className = "product-card";
+    const detailLink = document.createElement("a");
+    detailLink.className = "product-card-link";
+    detailLink.href = "/productos/" + encodeURIComponent(product.slug);
+    detailLink.setAttribute("aria-label", "Ver detalles de " + product.name);
 
     const primaryImage = Array.isArray(product.images) ? product.images[0] : null;
     if (primaryImage && typeof primaryImage.image_url === "string" &&
@@ -95,33 +94,25 @@ function renderPublicProducts(products) {
       image.className = "product-card-image";
       image.src = primaryImage.image_url;
       image.alt = typeof primaryImage.alt_text === "string" && primaryImage.alt_text
-        ? primaryImage.alt_text
-        : product.name;
+        ? primaryImage.alt_text : product.name;
       image.loading = "lazy";
       image.decoding = "async";
-      card.append(image);
+      detailLink.append(image);
     }
 
     const meta = document.createElement("div");
     meta.className = "product-card-meta";
     addProductText(meta, "span", "product-category", product.category_name);
-
     if (product.is_featured === 1 || product.is_featured === true) {
       addProductText(meta, "span", "product-featured", "Destacado");
     }
-    card.append(meta);
-
-    addProductText(card, "h4", "product-name", product.name);
+    detailLink.append(meta);
+    addProductText(detailLink, "h4", "product-name", product.name);
 
     const description = typeof product.short_description === "string" && product.short_description.trim()
       ? product.short_description.trim()
-      : typeof product.description === "string"
-        ? product.description.trim()
-        : "";
-
-    if (description) {
-      addProductText(card, "p", "product-description", description);
-    }
+      : typeof product.description === "string" ? product.description.trim() : "";
+    if (description) addProductText(detailLink, "p", "product-description", description);
 
     const prices = Array.isArray(product.prices) ? product.prices : [];
     if (prices.length) {
@@ -130,9 +121,9 @@ function renderPublicProducts(products) {
       for (const price of prices) {
         if (!price || !["CUP", "USD", "USDT"].includes(price.currency) ||
             typeof price.amount !== "string") continue;
-        addProductText(priceList, "p", "product-price", `${price.amount} ${price.currency}`);
+        addProductText(priceList, "p", "product-price", price.amount + " " + price.currency);
       }
-      if (priceList.children.length) card.append(priceList);
+      if (priceList.children.length) detailLink.append(priceList);
     }
 
     const availabilityLabels = {
@@ -140,37 +131,23 @@ function renderPublicProducts(products) {
       out_of_stock: "Agotado",
       consult: "Consultar disponibilidad"
     };
-    const availability = availabilityLabels[product.availability] || availabilityLabels.consult;
-    addProductText(card, "span", `product-availability availability-${product.availability || "consult"}`, availability);
+    addProductText(detailLink, "span",
+      "product-availability availability-" + (product.availability || "consult"),
+      availabilityLabels[product.availability] || availabilityLabels.consult);
 
-    const inquiry = document.createElement("a");
-    inquiry.className = "button button-primary product-inquiry";
-    inquiry.href = "https://wa.me/5359795044?text=" + encodeURIComponent(
-      "Hola, quisiera consultar información sobre este producto: " + product.name
-    );
-    inquiry.target = "_blank";
-    inquiry.rel = "noopener noreferrer";
-    inquiry.textContent = "Consultar por WhatsApp";
-    card.append(inquiry);
-
+    const action = addProductText(detailLink, "span", "button button-primary product-inquiry", "Ver detalles del producto");
+    action.setAttribute("aria-hidden", "true");
+    card.append(detailLink);
     productList.append(card);
   }
 
   const visibleCount = productList.children.length;
-  catalogStatus.textContent = visibleCount === 1
-    ? "1 producto publicado."
-    : visibleCount + " productos publicados.";
-
+  catalogStatus.textContent = visibleCount === 1 ? "1 producto publicado." : visibleCount + " productos publicados.";
   if (visibleCount === 0) {
-    addProductText(
-      productList,
-      "p",
-      "product-empty",
-      "No se pudieron mostrar los productos. Contacta con el taller para recibir información."
-    );
+    addProductText(productList, "p", "product-empty",
+      "No se pudieron mostrar los productos. Contacta con el taller para recibir información.");
   }
 }
-
 async function loadPublicProducts() {
   if (!productList || !catalogStatus) return;
 
