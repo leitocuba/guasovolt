@@ -134,3 +134,41 @@
 .service-case-side{flex-direction:column;align-items:stretch;gap:10px;min-width:170px}
 .service-case-side .service-quick-action{margin:0;background:#E8F0ED;color:#1B5E4A}
 @media(max-width:620px){.service-case-side{min-width:0}}
+
+
+/* Prioridad, asignación y fechas compromiso */
+.service-case-toolbar{grid-template-columns:minmax(220px,1.4fr) repeat(4,minmax(145px,.8fr)) auto}
+.service-priority{display:inline-flex;align-items:center;width:max-content;padding:5px 9px;border-radius:7px;background:#EDF1F0;color:#52645F;font-size:.72rem;font-weight:800}
+.priority-low{background:#EFF3F2;color:#536761}
+.priority-normal{background:#EAF1F5;color:#365B70}
+.priority-high{background:#FFF1D9;color:#875B16}
+.priority-urgent{background:#FCE9E6;color:#A1372C}
+.service-deadline{font-weight:700}
+.deadline-overdue{color:#A1372C!important}
+.deadline-today{color:#A66B12!important}
+.deadline-soon{color:#356E8B!important}
+.technician-workspace{display:grid;grid-template-columns:minmax(280px,.8fr) minmax(0,1.2fr);align-items:start;gap:22px}
+.technician-workspace .service-case-form{margin-top:0}
+.technician-list{display:grid;gap:12px}
+.technician-list>h3{margin:0 0 4px;color:var(--navy);font-size:1.18rem}
+.technician-item{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px;border:1px solid #E1E9E6;border-radius:13px;background:#fff}
+.technician-item-info{min-width:0}
+.technician-item-info strong{color:var(--navy);font-size:.98rem}
+.technician-item-info p{margin:5px 0;font-size:.84rem;color:var(--muted);overflow-wrap:anywhere}
+.technician-state{display:inline-flex;margin-top:5px;padding:4px 8px;border-radius:20px;background:#E5F5ED;color:#176447;font-size:.7rem;font-weight:800}
+.technician-item.is-inactive{opacity:.7;background:#F7F8F8}
+.technician-item.is-inactive .technician-state{background:#ECEFED;color:#687672}
+.technician-item-actions{display:flex;flex-wrap:wrap;gap:8px}
+.technician-item-actions button{margin:0;min-height:40px}
+@media(max-width:1050px){
+ .service-case-toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .service-case-toolbar input{grid-column:span 2}
+}
+@media(max-width:700px){
+ .service-case-toolbar{grid-template-columns:1fr}
+ .service-case-toolbar input{grid-column:auto}
+ .technician-workspace{grid-template-columns:1fr}
+ .technician-item{align-items:flex-start;flex-direction:column}
+ .technician-item-actions{width:100%}
+ .technician-item-actions button{flex:1}
+}

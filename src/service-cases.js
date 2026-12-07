@@ -188,8 +188,11 @@ async function listCases(env, url) {
   const search = (url.searchParams.get("q") || "").trim().slice(0, 100);
   if (status && !CASE_STATUSES.has(status)) return json({ error: "Filtro de estado no válido." }, 400);
   let query = `SELECT s.id, s.case_number, s.equipment_type, s.brand, s.model, s.status,
+                      s.priority, s.technician_id, s.due_date, t.full_name AS technician_name,
                       s.created_at, s.updated_at, c.full_name AS customer_name, c.phone
-               FROM service_cases s JOIN customers c ON c.id = s.customer_id`;
+               FROM service_cases s
+               JOIN customers c ON c.id = s.customer_id
+               LEFT JOIN technicians t ON t.id = s.technician_id`;
   const conditions = [];
   const values = [];
   if (status) { conditions.push("s.status = ?"); values.push(status); }
@@ -206,8 +209,10 @@ async function listCases(env, url) {
 
 async function getCase(env, id) {
   const serviceCase = await env.DB.prepare(
-    `SELECT s.*, c.full_name AS customer_name, c.phone
-     FROM service_cases s JOIN customers c ON c.id = s.customer_id
+    `SELECT s.*, c.full_name AS customer_name, c.phone, t.full_name AS technician_name
+     FROM service_cases s
+     JOIN customers c ON c.id = s.customer_id
+     LEFT JOIN technicians t ON t.id = s.technician_id
      WHERE s.id = ? LIMIT 1`
   ).bind(id).first();
   if (!serviceCase) return json({ error: "Expediente no encontrado." }, 404);
@@ -227,12 +232,34 @@ async function updateCase(request, env, session, id) {
   const current = await env.DB.prepare("SELECT * FROM service_cases WHERE id = ? LIMIT 1").bind(id).first();
   if (!current) return json({ error: "Expediente no encontrado." }, 404);
 
-  let diagnosis, proposedWork, estimateNote, status, note;
+  let diagnosis, proposedWork, estimateNote, status, note, priority, technicianId, dueDate;
   try {
     diagnosis = textField(body.diagnosis, "diagnóstico", 5000);
     proposedWork = textField(body.proposed_work, "trabajo propuesto", 5000);
     estimateNote = textField(body.estimate_note, "nota del presupuesto", 2000);
     note = textField(body.note, "nota del historial", 1000);
+    priority = body.priority === undefined ? current.priority : body.priority;
+    if (!["low", "normal", "high", "urgent"].includes(priority)) {
+      throw new Error("La prioridad indicada no es válida.");
+    }
+    technicianId = body.technician_id === undefined ? current.technician_id : body.technician_id;
+    if (technicianId === "") technicianId = null;
+    if (technicianId !== null && typeof technicianId !== "string") {
+      throw new Error("El técnico asignado no es válido.");
+    }
+    if (technicianId && technicianId !== current.technician_id) {
+      const technician = await env.DB.prepare(
+        "SELECT id FROM technicians WHERE id = ? AND is_active = 1 LIMIT 1"
+      ).bind(technicianId).first();
+      if (!technician) throw new Error("El técnico seleccionado no existe o está inactivo.");
+    }
+    dueDate = body.due_date === undefined ? current.due_date : body.due_date;
+    if (dueDate === "") dueDate = null;
+    if (dueDate !== null && (typeof dueDate !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(dueDate) ||
+        new Date(dueDate + "T00:00:00Z").toISOString().slice(0, 10) !== dueDate)) {
+      throw new Error("La fecha compromiso no es válida.");
+    }
     status = body.status;
     if (!CASE_STATUSES.has(status)) throw new Error("El estado indicado no es válido.");
     if (status !== current.status && !TRANSITIONS[current.status]?.has(status)) {
@@ -247,13 +274,26 @@ async function updateCase(request, env, session, id) {
   const receivedAt = status === "received" && !current.received_at ? timestamp : current.received_at;
   const deliveredAt = status === "delivered" ? timestamp : current.delivered_at;
   const approvedAt = status === "approved" && !current.customer_approved_at ? timestamp : current.customer_approved_at;
-  const historyNote = note || (status === "approved" ? "Aprobación del cliente confirmada por el taller." : null);
+  const metadataChanges = [];
+  if (priority !== current.priority) metadataChanges.push(`Prioridad: ${current.priority || "normal"} → ${priority}`);
+  if (technicianId !== (current.technician_id || null)) {
+    const assigned = technicianId
+      ? await env.DB.prepare("SELECT full_name FROM technicians WHERE id = ?").bind(technicianId).first()
+      : null;
+    metadataChanges.push("Responsable: " + (assigned?.full_name || "Sin asignar"));
+  }
+  if (dueDate !== (current.due_date || null)) metadataChanges.push("Fecha compromiso: " + (dueDate || "Sin fecha"));
+  const historyNote = note || (status === "approved" && current.status !== "approved"
+    ? "Aprobación del cliente confirmada por el taller."
+    : metadataChanges.length ? metadataChanges.join(" · ") : null);
   const statements = [
     env.DB.prepare(
       `UPDATE service_cases SET diagnosis = ?, proposed_work = ?, estimate_note = ?,
-       status = ?, received_at = ?, customer_approved_at = ?, delivered_at = ?, updated_at = ?
+       status = ?, received_at = ?, customer_approved_at = ?, delivered_at = ?,
+       priority = ?, technician_id = ?, due_date = ?, updated_at = ?
        WHERE id = ?`
-    ).bind(diagnosis, proposedWork, estimateNote, status, receivedAt, approvedAt, deliveredAt, timestamp, id)
+    ).bind(diagnosis, proposedWork, estimateNote, status, receivedAt, approvedAt,
+      deliveredAt, priority, technicianId, dueDate, timestamp, id)
   ];
   if (status !== current.status) {
     statements.push(env.DB.prepare(
@@ -261,19 +301,24 @@ async function updateCase(request, env, session, id) {
        (id, service_case_id, previous_status, new_status, changed_by, note, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     ).bind(crypto.randomUUID(), id, current.status, status, session.admin_user_id, historyNote, timestamp));
-  } else if (note) {
+  } else if (note || metadataChanges.length) {
     statements.push(env.DB.prepare(
       `INSERT INTO service_case_history
        (id, service_case_id, previous_status, new_status, changed_by, note, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).bind(crypto.randomUUID(), id, current.status, current.status, session.admin_user_id, note, timestamp));
+    ).bind(crypto.randomUUID(), id, current.status, current.status, session.admin_user_id, historyNote, timestamp));
   }
   statements.push(env.DB.prepare(
     `INSERT INTO admin_audit_log
      (id, admin_user_id, action, entity_type, entity_id, details_json, created_at)
      VALUES (?, ?, 'service_case_updated', 'service_case', ?, ?, ?)`
   ).bind(crypto.randomUUID(), session.admin_user_id, id,
-    JSON.stringify({ from: current.status, to: status }), timestamp));
+    JSON.stringify({
+      from: current.status, to: status,
+      priority: { from: current.priority || "normal", to: priority },
+      technician_id: { from: current.technician_id || null, to: technicianId },
+      due_date: { from: current.due_date || null, to: dueDate }
+    }), timestamp));
   await env.DB.batch(statements);
   return json({ ok: true });
 }

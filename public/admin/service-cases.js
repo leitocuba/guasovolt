@@ -10,6 +10,9 @@
     delivered: "Entregado",
     cancelled: "Cancelado"
   };
+  const priorities = {
+    low: "Baja", normal: "Normal", high: "Alta", urgent: "Urgente"
+  };
   const transitions = {
     requested: ["received", "cancelled"],
     received: ["diagnosing", "cancelled"],
@@ -73,11 +76,18 @@
       el("p", "hint", "Solicitudes web y recepciones registradas en el taller."));
     const actions = el("div", "service-admin-actions");
     const newButton = el("button", "", "Registrar recepción");
+    const techniciansButton = el("button", "secondary", "Gestionar técnicos");
+    techniciansButton.type = "button";
+    techniciansButton.addEventListener("click", () => {
+      if (window.GuasoVoltTechnicians) {
+        window.GuasoVoltTechnicians.render(root, csrfToken, notify, clearMessage, restoreListShell);
+      } else notify("No se pudo cargar el directorio de técnicos.");
+    });
     newButton.type = "button";
     const productsButton = el("button", "secondary", "Volver a productos");
     productsButton.type = "button";
     productsButton.addEventListener("click", backToProducts);
-    actions.append(newButton, productsButton);
+    actions.append(newButton, techniciansButton, productsButton);
     header.append(heading, actions);
     root.append(header);
 
@@ -94,17 +104,75 @@
       option.textContent = label;
       status.append(option);
     });
+    const priorityFilter = document.createElement("select");
+    priorityFilter.setAttribute("aria-label", "Filtrar por prioridad");
+    [["", "Todas las prioridades"], ...Object.entries(priorities)].forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value; option.textContent = label; priorityFilter.append(option);
+    });
+    const technicianFilter = document.createElement("select");
+    technicianFilter.setAttribute("aria-label", "Filtrar por técnico");
+    const deadlineFilter = document.createElement("select");
+    deadlineFilter.setAttribute("aria-label", "Filtrar por vencimiento");
+    [
+      ["", "Todas las fechas"], ["overdue", "Vencidos"], ["today", "Vencen hoy"],
+      ["soon", "Próximos 3 días"], ["none", "Sin fecha"]
+    ].forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value; option.textContent = label; deadlineFilter.append(option);
+    });
     const refresh = el("button", "secondary", "Actualizar");
     refresh.type = "button";
-    toolbar.append(search, status, refresh);
+    toolbar.append(search, status, priorityFilter, technicianFilter, deadlineFilter, refresh);
     root.append(toolbar);
 
     const list = el("div", "service-case-list");
     root.append(list);
+    function restoreListShell() {
+      root.replaceChildren(header, toolbar, list);
+      load();
+    }
 
+    let technicians = [];
+    function localDateKey(date = new Date()) {
+      return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0")].join("-");
+    }
+    function dueState(value, statusValue) {
+      if (!value) return "none";
+      if (["delivered", "cancelled"].includes(statusValue)) return "closed";
+      const today = localDateKey();
+      if (value < today) return "overdue";
+      if (value === today) return "today";
+      const limit = new Date();
+      limit.setDate(limit.getDate() + 3);
+      return value <= localDateKey(limit) ? "soon" : "future";
+    }
     function formatDate(value) {
       if (!value) return "Sin fecha";
+      if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return new Date(value + "T00:00:00").toLocaleDateString("es", { dateStyle: "medium" });
+      }
       return new Date(value).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
+    }
+    function dueLabel(value, statusValue) {
+      const state = dueState(value, statusValue);
+      if (state === "overdue") return "Vencido · " + formatDate(value);
+      if (state === "today") return "Vence hoy";
+      if (state === "soon") return "Próximo · " + formatDate(value);
+      return value ? "Compromiso · " + formatDate(value) : "Sin fecha compromiso";
+    }
+    function populateTechnicianFilter() {
+      technicianFilter.replaceChildren();
+      const all = document.createElement("option");
+      all.value = ""; all.textContent = "Todos los técnicos"; technicianFilter.append(all);
+      technicians.filter(item => item.is_active).forEach(item => {
+        const option = document.createElement("option");
+        option.value = item.id; option.textContent = item.full_name; technicianFilter.append(option);
+      });
+      const unassigned = document.createElement("option");
+      unassigned.value = "unassigned"; unassigned.textContent = "Sin asignar";
+      technicianFilter.append(unassigned);
     }
     function ageLabel(value) {
       const days = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 86400000));
@@ -165,16 +233,34 @@
       clearMessage();
       list.replaceChildren(el("p", "hint", "Cargando expedientes…"));
       try {
-        const data = await api("/api/admin/service-cases", csrfToken);
+        const [data, technicianData] = await Promise.all([
+          api("/api/admin/service-cases", csrfToken),
+          api("/api/admin/technicians", csrfToken)
+        ]);
         const allCases = data.cases || [];
+        technicians = technicianData.technicians || [];
+        const selectedTechnician = technicianFilter.value;
+        populateTechnicianFilter();
+        if ([...technicianFilter.options].some(option => option.value === selectedTechnician)) {
+          technicianFilter.value = selectedTechnician;
+        }
         list.replaceChildren();
         renderOverview(allCases);
         const term = search.value.trim().toLocaleLowerCase("es");
         const visibleCases = allCases.filter(item => {
           const matchesStatus = !status.value || item.status === status.value;
-          const haystack = [item.case_number, item.customer_name, item.phone, item.equipment_type, item.brand, item.model]
+          const matchesPriority = !priorityFilter.value || (item.priority || "normal") === priorityFilter.value;
+          const matchesTechnician = !technicianFilter.value ||
+            (technicianFilter.value === "unassigned" ? !item.technician_id : item.technician_id === technicianFilter.value);
+          const state = dueState(item.due_date, item.status);
+          const matchesDeadline = !deadlineFilter.value ||
+            (deadlineFilter.value === "none" ? state === "none" : deadlineFilter.value === "soon"
+              ? state === "soon" : state === deadlineFilter.value);
+          const haystack = [item.case_number, item.customer_name, item.phone, item.equipment_type,
+            item.brand, item.model, item.technician_name, priorities[item.priority || "normal"]]
             .filter(Boolean).join(" ").toLocaleLowerCase("es");
-          return matchesStatus && (!term || haystack.includes(term));
+          return matchesStatus && matchesPriority && matchesTechnician && matchesDeadline &&
+            (!term || haystack.includes(term));
         });
         const caption = list.querySelector(".service-list-caption span");
         if (caption) caption.textContent = allCases.length + " expedientes cargados · " + visibleCases.length + " visibles";
@@ -192,7 +278,11 @@
             el("p", "service-equipment", [item.equipment_type, item.brand, item.model].filter(Boolean).join(" · ")),
             el("p", "service-contact", item.phone));
           const meta = el("div", "service-case-meta");
-          meta.append(el("span", "", "Abierto: " + formatDate(item.created_at)),
+          meta.append(el("span", "service-priority priority-" + (item.priority || "normal"),
+              "Prioridad: " + (priorities[item.priority || "normal"] || "Normal")),
+            el("span", "", "Técnico: " + (item.technician_name || "Sin asignar")),
+            el("span", "service-deadline deadline-" + dueState(item.due_date, item.status), dueLabel(item.due_date, item.status)),
+            el("span", "", "Abierto: " + formatDate(item.created_at)),
             el("span", "", "Actualizado: " + formatDate(item.updated_at)),
             el("span", "service-age", ageLabel(item.created_at)));
           info.append(meta);
@@ -232,7 +322,7 @@
       save.type = "submit";
       const cancel = el("button", "secondary", "Cancelar");
       cancel.type = "button";
-      cancel.addEventListener("click", load);
+      cancel.addEventListener("click", restoreListShell);
       buttons.append(save, cancel);
       form.append(buttons);
       form.addEventListener("submit", async event => {
@@ -256,6 +346,8 @@
       try {
         const data = await api("/api/admin/service-cases/" + id, csrfToken);
         const item = data.service_case;
+        const technicianData = await api("/api/admin/technicians", csrfToken);
+        technicians = technicianData.technicians || [];
         const panel = el("section", "service-case-detail");
         const top = el("div", "service-detail-heading");
         const caseTitle = el("div", "service-detail-identity");
@@ -267,7 +359,7 @@
         top.append(caseTitle);
         const back = el("button", "secondary", "Volver a la lista");
         back.type = "button";
-        back.addEventListener("click", load);
+        back.addEventListener("click", restoreListShell);
         top.append(back);
         panel.append(top);
         const issue = el("div", "service-issue");
@@ -278,6 +370,22 @@
         field(form, "Diagnóstico técnico", "diagnosis", "textarea", item.diagnosis, false, 5000);
         field(form, "Trabajo propuesto / realizado", "proposed_work", "textarea", item.proposed_work, false, 5000);
         field(form, "Nota del presupuesto", "estimate_note", "textarea", item.estimate_note, false, 2000);
+        form.append(el("h3", "", "Organización del trabajo"));
+        selectField(form, "Prioridad de atención", "priority",
+          Object.entries(priorities).map(([value, label]) => ({ value, label })),
+          item.priority || "normal");
+        const technicianOptions = [{ value: "", label: "Sin asignar" },
+          ...technicians.filter(person => person.is_active).map(person => ({
+            value: person.id, label: person.full_name + (person.specialty ? " · " + person.specialty : "")
+          }))];
+        if (item.technician_id && !technicianOptions.some(option => option.value === item.technician_id)) {
+          technicianOptions.push({ value: item.technician_id,
+            label: (item.technician_name || "Técnico inactivo") + " (asignación actual)" });
+        }
+        selectField(form, "Técnico responsable", "technician_id", technicianOptions, item.technician_id || "");
+        field(form, "Fecha compromiso de finalización", "due_date", "date", item.due_date || "");
+        form.append(el("p", "service-field-help",
+          "La fecha compromiso es una referencia operativa interna. Los avisos de vencimiento se calculan según la fecha local del navegador."));
         const allowed = [item.status, ...(transitions[item.status] || [])];
         const statusSelect = selectField(form, "Siguiente estado permitido", "status",
           allowed.map(value => ({ value, label: value === item.status ? "Mantener: " + labels[value] : "Avanzar a: " + labels[value] })), item.status);
@@ -346,6 +454,9 @@
     newButton.addEventListener("click", renderNewCase);
     refresh.addEventListener("click", load);
     status.addEventListener("change", load);
+    priorityFilter.addEventListener("change", load);
+    technicianFilter.addEventListener("change", load);
+    deadlineFilter.addEventListener("change", load);
     let searchDelay;
     search.addEventListener("input", () => {
       clearTimeout(searchDelay);

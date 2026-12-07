@@ -1,6 +1,7 @@
 import { handleAuth } from "./auth.js";
 import { handleProducts, handlePublicProducts, handleProductImages, handlePublicImage } from "./products.js";
 import { handleServiceCases, handlePublicServiceRequests } from "./service-cases.js";
+import { handleTechnicians } from "./technicians.js";
 
 /**
  * Cabeceras HTTP de seguridad comunes para API y archivos estáticos.
@@ -70,6 +71,23 @@ export default {
         });
         return withSecurityHeaders(Response.json(
           { error: "No fue posible registrar la solicitud.", error_id: diagnosticId },
+          { status: 500, headers: { "cache-control": "no-store" } }
+        ));
+      }
+    }
+
+    if (url.pathname.startsWith("/api/admin/technicians")) {
+      try {
+        const response = await handleTechnicians(request, env, url.pathname);
+        if (response) return withSecurityHeaders(response);
+      } catch (error) {
+        const diagnosticId = request.headers.get("cf-ray") || "unavailable";
+        console.error("[GuasoVolt admin technicians diagnostic]", {
+          diagnosticId, method: request.method, path: url.pathname,
+          errorName: error instanceof Error ? error.name : "UnknownError"
+        });
+        return withSecurityHeaders(Response.json(
+          { error: "Error interno al gestionar los técnicos.", error_id: diagnosticId },
           { status: 500, headers: { "cache-control": "no-store" } }
         ));
       }
