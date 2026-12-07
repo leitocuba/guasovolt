@@ -293,6 +293,13 @@
           checkbox.type = "checkbox";
           checkbox.name = "customer_approved";
           approvalLabel.append(checkbox, document.createTextNode(" Confirmo que el cliente aprobó el presupuesto"));
+          checkbox.addEventListener("change", () => {
+            if (checkbox.checked) {
+              statusSelect.value = "approved";
+            } else if (statusSelect.value === "approved") {
+              statusSelect.value = item.status;
+            }
+          });
           form.append(approvalLabel);
         }
         field(form, "Nota para el historial (opcional)", "note", "textarea", "", false, 1000);
@@ -306,6 +313,7 @@
           save.disabled = true;
           const payload = Object.fromEntries(new FormData(form).entries());
           payload.customer_approved = Boolean(form.querySelector('[name="customer_approved"]')?.checked);
+          if (payload.customer_approved) payload.status = "approved";
           try {
             await api("/api/admin/service-cases/" + id, csrfToken, payload, "PATCH");
             notify("Expediente actualizado.", "success");
