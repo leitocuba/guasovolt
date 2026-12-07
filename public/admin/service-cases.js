@@ -129,24 +129,31 @@
       list.append(overview);
       const caption = el("div", "service-list-caption");
       caption.append(el("strong", "", "Expedientes"),
-        el("span", "hint", cases.length + " resultado(s) · máximo 200"));
+        el("span", "hint", cases.length + " expedientes cargados · máximo 200"));
       list.append(caption);
     }
     async function load() {
       clearMessage();
       list.replaceChildren(el("p", "hint", "Cargando expedientes…"));
       try {
-        const params = new URLSearchParams();
-        if (status.value) params.set("status", status.value);
-        if (search.value.trim()) params.set("q", search.value.trim());
-        const data = await api("/api/admin/service-cases?" + params.toString(), csrfToken);
+        const data = await api("/api/admin/service-cases", csrfToken);
+        const allCases = data.cases || [];
         list.replaceChildren();
-        renderOverview(data.cases);
-        if (!data.cases.length) {
+        renderOverview(allCases);
+        const term = search.value.trim().toLocaleLowerCase("es");
+        const visibleCases = allCases.filter(item => {
+          const matchesStatus = !status.value || item.status === status.value;
+          const haystack = [item.case_number, item.customer_name, item.phone, item.equipment_type, item.brand, item.model]
+            .filter(Boolean).join(" ").toLocaleLowerCase("es");
+          return matchesStatus && (!term || haystack.includes(term));
+        });
+        const caption = list.querySelector(".service-list-caption span");
+        if (caption) caption.textContent = allCases.length + " expedientes cargados · " + visibleCases.length + " visibles";
+        if (!visibleCases.length) {
           list.append(el("div", "empty-state", "No hay reparaciones que coincidan con la búsqueda."));
           return;
         }
-        for (const item of data.cases) {
+        for (const item of visibleCases) {
           const card = el("article", "service-case-item");
           const info = el("div", "service-case-info");
           const identity = el("div", "service-case-identity");
