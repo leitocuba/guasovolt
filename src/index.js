@@ -7,6 +7,13 @@ import { handleTechnicians } from "./technicians.js";
  * Cabeceras HTTP de seguridad comunes para API y archivos estáticos.
  * CSP permite únicamente recursos propios y Google Fonts, utilizado por la página pública.
  */
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\\\"": "&quot;", "'": "&#39;"
+  })[character]);
+}
+
 function withSecurityHeaders(response) {
   const headers = new Headers(response.headers);
 
@@ -212,12 +219,50 @@ export default {
       ));
     }
 
-    const productPageMatch = url.pathname.match(/^\/productos\/[a-z0-9-]{1,100}\/?$/i);
+    const productPageMatch = url.pathname.match(/^\/productos\/([a-z0-9-]{1,100})\/?$/i);
     if (productPageMatch && (request.method === "GET" || request.method === "HEAD")) {
+      const product = await env.DB.prepare(
+        `SELECT p.name, p.short_description, p.description,
+                (SELECT i.id FROM product_images i WHERE i.product_id = p.id
+                 ORDER BY i.sort_order, i.created_at, i.id LIMIT 1) AS image_id
+         FROM products p
+         INNER JOIN categories c ON c.id = p.category_id
+         WHERE p.slug = ? AND p.status = 'published' AND c.is_active = 1
+         LIMIT 1`
+      ).bind(productPageMatch[1]).first();
+
+      if (!product) {
+        return withSecurityHeaders(new Response("Producto no encontrado.", {
+          status: 404,
+          headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }
+        }));
+      }
+
       const assetUrl = new URL(request.url);
       assetUrl.pathname = "/producto.html";
-      const assetRequest = new Request(assetUrl.toString(), { method: request.method, headers: request.headers });
-      return withSecurityHeaders(await env.ASSETS.fetch(assetRequest));
+      const assetResponse = await env.ASSETS.fetch(new Request(assetUrl.toString()));
+      if (!assetResponse.ok) return withSecurityHeaders(assetResponse);
+
+      const title = escapeHtml(product.name) + " | GuasoVolt";
+      const description = escapeHtml((product.short_description || product.description ||
+        "Consulta información, precios y disponibilidad con GuasoVolt.").replace(/\\s+/g, " ").slice(0, 200));
+      const canonical = escapeHtml(url.origin + "/productos/" + productPageMatch[1]);
+      const imageUrl = product.image_id ? escapeHtml(url.origin + "/media/" + product.image_id) : "";
+      let html = await assetResponse.text();
+      html = html
+        .replaceAll("{{PRODUCT_TITLE}}", title)
+        .replaceAll("{{PRODUCT_DESCRIPTION}}", description)
+        .replaceAll("{{PRODUCT_CANONICAL}}", canonical)
+        .replaceAll("{{PRODUCT_IMAGE}}", imageUrl);
+
+      const headers = new Headers(assetResponse.headers);
+      headers.delete("content-length");
+      headers.set("content-type", "text/html; charset=utf-8");
+      headers.set("cache-control", "no-store");
+      return withSecurityHeaders(new Response(request.method === "HEAD" ? null : html, {
+        status: 200,
+        headers
+      }));
     }
 
     const assetResponse = await env.ASSETS.fetch(request);
