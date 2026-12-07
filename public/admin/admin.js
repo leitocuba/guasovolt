@@ -424,6 +424,7 @@ function renderProductForm(product, categories, products) {
       if (!selected.length) return notify("Selecciona al menos una fotografía.");
       uploadButton.disabled = true;
       uploadButton.textContent = "Subiendo…";
+      let uploaded = 0;
       try {
         for (const file of selected) {
           const data = new FormData();
@@ -431,13 +432,25 @@ function renderProductForm(product, categories, products) {
           data.append("csrf_token", csrfToken);
           data.append("alt_text", altTextInput.value.trim());
           await uploadApi(`/api/admin/products/${product.id}/images`, data);
+          uploaded += 1;
         }
         imageInput.value = "";
         altTextInput.value = "";
         await refreshImages();
         notify("Fotografías subidas correctamente.", "success");
       } catch (error) {
-        notify(error.message);
+        if (uploaded > 0) {
+          imageInput.value = "";
+          altTextInput.value = "";
+          try {
+            await refreshImages();
+            notify(`Se subieron ${uploaded} fotografía(s), pero otra(s) no pudieron subirse: ${error.message}`);
+          } catch {
+            notify(`Se subieron ${uploaded} fotografía(s). No se pudo actualizar la galería; vuelve a abrir el producto para verlas.`);
+          }
+        } else {
+          notify(error.message);
+        }
       } finally {
         uploadButton.disabled = false;
         uploadButton.textContent = "Subir fotografías";
