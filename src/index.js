@@ -216,7 +216,7 @@ export default {
     if (productPageMatch && (request.method === "GET" || request.method === "HEAD")) {
       const assetUrl = new URL(request.url);
       assetUrl.pathname = "/producto.html";
-      const assetRequest = new Request(assetUrl, request);
+      const assetRequest = new Request(assetUrl.toString(), { method: request.method, headers: request.headers });
       return withSecurityHeaders(await env.ASSETS.fetch(assetRequest));
     }
 
