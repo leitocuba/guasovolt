@@ -22,7 +22,7 @@ function parsePrices(value) {
     if (raw === undefined || raw === null || String(raw).trim() === "") continue;
     if (typeof raw !== "string" && typeof raw !== "number") throw new Error("El precio no es válido.");
     const normalized = String(raw).trim().replace(",", ".");
-    if (!/^\\d{1,12}(?:\\.\\d{1,2})?$/.test(normalized)) {
+    if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(normalized)) {
       throw new Error(`El precio en ${currency} debe ser un número positivo con hasta dos decimales.`);
     }
     const amountMinor = Math.round(Number(normalized) * 100);
@@ -35,26 +35,6 @@ function parsePrices(value) {
     if (!validCurrencies.has(key)) throw new Error("Se recibió una moneda no admitida.");
   }
   return prices;
-}
-
-async function saveProductPrices(db, productId, prices, timestamp) {
-  const statements = [
-    db.prepare("UPDATE product_prices SET is_active = 0, updated_at = ? WHERE product_id = ?")
-      .bind(timestamp, productId)
-  ];
-  for (const price of prices) {
-    statements.push(
-      db.prepare(
-        `INSERT INTO product_prices (id, product_id, currency, amount_minor, is_active, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 1, ?, ?)
-         ON CONFLICT(product_id, currency) DO UPDATE SET
-           amount_minor = excluded.amount_minor,
-           is_active = 1,
-           updated_at = excluded.updated_at`
-      ).bind(crypto.randomUUID(), productId, price.currency, price.amount_minor, timestamp, timestamp)
-    );
-  }
-  await db.batch(statements);
 }
 
 function cleanText(value, maxLength, field, { optional = false } = {}) {
@@ -132,9 +112,6 @@ async function createProduct(request, env, session) {
     if (!validStatuses.has(status)) throw new Error("El estado del producto no es válido.");
     featured = body.is_featured === true ? 1 : body.is_featured === false || body.is_featured === undefined ? 0 : null;
     if (featured === null) throw new Error("La condición de destacado no es válida.");
-    availability = body.availability;
-    if (!validAvailability.has(availability)) throw new Error("La disponibilidad no es válida.");
-    prices = parsePrices(body.prices);
     availability = body.availability === undefined ? "consult" : body.availability;
     if (!validAvailability.has(availability)) throw new Error("La disponibilidad no es válida.");
     prices = parsePrices(body.prices);
@@ -151,8 +128,7 @@ async function createProduct(request, env, session) {
   const slug = await uniqueSlug(env.DB, name, id);
   const timestamp = nowIso();
   try {
-    await env.DB.prepare(
-      await env.DB.batch([
+    await env.DB.batch([
         env.DB.prepare(
           `INSERT INTO products
            (id, category_id, sku, slug, name, short_description, description, status,
@@ -192,6 +168,9 @@ async function updateProduct(request, env, productId) {
     if (!validStatuses.has(status)) throw new Error("El estado del producto no es válido.");
     featured = body.is_featured === true ? 1 : body.is_featured === false ? 0 : null;
     if (featured === null) throw new Error("La condición de destacado no es válida.");
+    availability = body.availability;
+    if (!validAvailability.has(availability)) throw new Error("La disponibilidad no es válida.");
+    prices = parsePrices(body.prices);
   } catch (error) {
     return json({ error: error.message }, 400);
   }
